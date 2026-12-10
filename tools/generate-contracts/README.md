@@ -10,8 +10,7 @@ generate-contracts/
 │   ├── EventContract.hbs       # Handlebars template for record classes
 │   ├── Consumer.hbs             # Template for MassTransit consumers
 │   └── Project.csproj.hbs       # Template for .csproj file
-├── dotnet-generator.js          # Main generator script
-└── cdk-generator.js             # CDK construct generator
+└── dotnet-generator.js          # Main generator script
 ```
 
 ## Usage

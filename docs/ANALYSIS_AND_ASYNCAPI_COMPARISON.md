@@ -87,45 +87,27 @@ The v2 contract silently overwrites v1. Consumers that depend on v1 types get v2
 
 ---
 
-### Bug: CI uses .NET 8 but generated projects target .NET 10
+### Resolved: Contract-generation CI targets .NET 10
 
-**Severity: High**
+`.github/workflows/contract-generation.yml` installs the SDK that matches the generated project:
 
-`.github/workflows/contract-generation.yml` pins:
 ```yaml
-dotnet-version: '8.0.x'
+dotnet-version: '10.0.x'
 ```
 
-`.github/copilot-instructions.md` specifies **.NET 10+**, and the generated `.csproj` template (`tools/generate-contracts/templates/csproj.hbs`) already targets `net10.0`. Building a `net10.0` project with an 8.0 SDK fails outright (NETSDK1045), so the contract-generation pipeline cannot succeed as configured. (Note: `docs/PROJECT_SPEC.md` does not pin a .NET version.)
+`.github/copilot-instructions.md` specifies **.NET 10+**, and `tools/generate-contracts/templates/csproj.hbs` targets `net10.0`. (Note: `docs/PROJECT_SPEC.md` does not pin a .NET version.)
 
 ---
 
-### Bug: Contract-generation CI references project files that are never generated
+### Resolved: CI builds the project the generator emits
 
-**Severity: High**
-
-`.github/workflows/contract-generation.yml` builds, tests, and packs:
-
-```
-generated/dotnet/EventRegistry.Contracts.csproj
-generated/dotnet/EventRegistry.Contracts.Tests.csproj
-```
-
-But `dotnet-generator.js` emits `EventContracts/EventContracts.csproj` (nested one level deeper) and generates no test project at all. Every step after generation — `dotnet build`, `dotnet test`, `dotnet pack` — will fail because the referenced files do not exist.
+The workflow builds and packs `generated/dotnet/EventContracts/EventContracts.csproj`, which is what `dotnet-generator.js` writes. There is no generated test project, so the workflow does not run `dotnet test`. It also does not push a NuGet package.
 
 ---
 
-### Bug: CI calls a CDK generator that does not exist
+### Resolved: CI does not call a CDK generator
 
-**Severity: High**
-
-The `generate-cdk-constructs` job in `.github/workflows/contract-generation.yml` runs:
-
-```bash
-node tools/generate-contracts/cdk-generator.js --output ./generated/cdk
-```
-
-There is no `cdk-generator.js` in `tools/generate-contracts/` — CDK integration is Phase 4 and has not been started. The job fails immediately. It should be removed or disabled until Phase 4 delivers the generator.
+`.github/workflows/contract-generation.yml` has no CDK job. `tools/generate-contracts/` does not contain a CDK generator.
 
 ---
 
@@ -196,19 +178,13 @@ EventContracts.Orders.V2.OrderCreated
 
 Update `dotnet-generator.js` to include the version in both the namespace and the output file path. Update the NuGet package to export all version namespaces.
 
-#### 4.2 Fix the contract-generation CI workflow
+#### 4.2 Contract-generation CI
 
-The workflow is currently broken in three independent ways (see Section 3):
+Addressed in `.github/workflows/contract-generation.yml`:
 
-1. Update `.github/workflows/contract-generation.yml` to install the SDK matching the generated `net10.0` target:
-
-```yaml
-dotnet-version: '10.0.x'
-```
-
-2. Point the build/test/pack steps at the project the generator actually emits (`generated/dotnet/EventContracts/EventContracts.csproj`), and either generate a test project or drop the `dotnet test` step until one exists.
-
-3. Remove or disable the `generate-cdk-constructs` job until the Phase 4 CDK generator exists.
+1. The job installs `10.0.x`, matching the generated `net10.0` target.
+2. Build and pack use `generated/dotnet/EventContracts/EventContracts.csproj`. There is no `dotnet test` step, because the generator does not emit a test project.
+3. The workflow does not push a package, and it has no CDK job.
 
 #### 4.2a Fix or remove the `--verify-versions` CI step
 
