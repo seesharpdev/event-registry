@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="EventRegistry.Sample/EventRegistry.Sample.csproj" />
+  <Project Path="EventRegistry.Sample.Tests/EventRegistry.Sample.Tests.csproj" />
+</Solution>

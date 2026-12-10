@@ -377,37 +377,16 @@ public class OrderCreatedConsumerTests
 }
 ```
 
-### Integration Testing with Test Harness
+### Integration testing with the in-memory harness
 
-```csharp
-using MassTransit.Testing;
-using Xunit;
+[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample that references the generated records. It uses MassTransit's in-memory test harness, so `dotnet test` does not need a broker. Generate the contracts first:
 
-public class OrderCreatedConsumerIntegrationTests
-{
-    [Fact]
-    public async Task Consumer_ProcessesMessage()
-    {
-        await using var provider = new ServiceCollection()
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<OrderCreatedConsumer>();
-            })
-            .BuildServiceProvider(true);
-
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
-
-        var message = new V1.OrderCreated(/* ... */);
-        await harness.Bus.Publish(message);
-
-        Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
-        
-        var consumerHarness = harness.GetConsumerHarness<OrderCreatedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<V1.OrderCreated>());
-    }
-}
+```bash
+npm run generate
+dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release
 ```
+
+`EventRegistry.Sample.Consumers.OrderCreatedConsumer` consumes `EventContracts.Orders.V1.OrderCreated` only. The tests deserialize `events/orders/OrderCreated/v1/examples/sample.json`, publish that record, and assert the consumer saw its order id. A second test publishes `EventContracts.Orders.V2.OrderCreated` and asserts the v1 consumer does not receive it.
 
 ## Troubleshooting
 
