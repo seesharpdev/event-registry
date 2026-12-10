@@ -91,7 +91,7 @@ The v2 contract silently overwrites v1. Consumers that depend on v1 types get v2
 
 **Severity: High**
 
-`ci/contract-generation.yml` pins:
+`.github/workflows/contract-generation.yml` pins:
 ```yaml
 dotnet-version: '8.0.x'
 ```
@@ -104,7 +104,7 @@ dotnet-version: '8.0.x'
 
 **Severity: High**
 
-`ci/contract-generation.yml` builds, tests, and packs:
+`.github/workflows/contract-generation.yml` builds, tests, and packs:
 
 ```
 generated/dotnet/EventRegistry.Contracts.csproj
@@ -119,7 +119,7 @@ But `dotnet-generator.js` emits `EventContracts/EventContracts.csproj` (nested o
 
 **Severity: High**
 
-The `generate-cdk-constructs` job in `ci/contract-generation.yml` runs:
+The `generate-cdk-constructs` job in `.github/workflows/contract-generation.yml` runs:
 
 ```bash
 node tools/generate-contracts/cdk-generator.js --output ./generated/cdk
@@ -153,7 +153,7 @@ Consumer scaffolding (`tools/generate-consumers/`) was just added with npm scrip
 
 **Severity: High**
 
-`ci/compatibility-check.yml` calls:
+`.github/workflows/compatibility-check.yml` calls:
 ```bash
 node tools/check-compatibility.js --verify-versions
 ```
@@ -200,7 +200,7 @@ Update `dotnet-generator.js` to include the version in both the namespace and th
 
 The workflow is currently broken in three independent ways (see Section 3):
 
-1. Update `ci/contract-generation.yml` to install the SDK matching the generated `net10.0` target:
+1. Update `.github/workflows/contract-generation.yml` to install the SDK matching the generated `net10.0` target:
 
 ```yaml
 dotnet-version: '10.0.x'
@@ -220,7 +220,7 @@ Either implement `--verify-versions` in `tools/check-compatibility.js` (verify t
 
 #### 4.3 Add consumer generation CI workflow
 
-Create `ci/consumer-generation.yml` that runs on `push` to `main` when `events/**/*.json` changes. It should regenerate all consumer scaffolding and commit the result, or open a PR with the diff.
+Create `.github/workflows/consumer-generation.yml` that runs on `push` to `main` when `events/**/*.json` changes. It should regenerate all consumer scaffolding and commit the result, or open a PR with the diff.
 
 ```yaml
 - name: Regenerate consumers

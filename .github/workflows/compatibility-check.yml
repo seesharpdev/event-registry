@@ -6,6 +6,11 @@ on:
   pull_request:
     paths:
       - 'events/**/*.json'
+  push:
+    branches:
+      - main
+    paths:
+      - 'events/**/*.json'
 
 jobs:
   check-compatibility:
@@ -13,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      - name: Checkout PR branch
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -29,20 +34,22 @@ jobs:
           npm install
       
       - name: Fetch base branch
+        if: github.event_name == 'pull_request'
         run: |
           git fetch origin ${{ github.base_ref }}
       
       - name: Find modified schemas
+        if: github.event_name == 'pull_request'
         id: find-changes
         run: |
-          # Find all schema.json files that were modified
-          CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }} HEAD | grep 'schema.json$' || true)
+          # Schema files changed against the PR base, excluding the invalid fixture.
+          CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }} HEAD | grep 'schema.json$' | grep -v 'events/test/InvalidTestEvent/' || true)
           echo "changed_files<<EOF" >> $GITHUB_OUTPUT
           echo "$CHANGED_FILES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
       
       - name: Check compatibility for each changed schema
-        if: steps.find-changes.outputs.changed_files != ''
+        if: github.event_name == 'pull_request' && steps.find-changes.outputs.changed_files != ''
         run: |
           echo "${{ steps.find-changes.outputs.changed_files }}" | while read schema_file; do
             if [ -n "$schema_file" ]; then
@@ -57,7 +64,7 @@ jobs:
           node tools/check-compatibility.js --verify-versions
       
       - name: Comment PR with compatibility report
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |

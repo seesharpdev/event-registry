@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { diff } = require('json-schema-diff');
-const { loadJsonFile, findAllSchemas, parseEventPath } = require('./validate-schema-helpers');
+const { loadJsonFile, findAllSchemas, parseEventPath, isExcludedFixture } = require('./validate-schema-helpers');
 
 /**
  * Classification of schema changes
@@ -65,6 +65,7 @@ function getChangedSchemas(baseBranch) {
     // Filter for schema.json files
     return changedFiles
       .filter(file => file.endsWith('schema.json') && file.includes('events/'))
+      .filter(file => !isExcludedFixture(file))
       .map(file => path.resolve(process.cwd(), file));
   } catch (error) {
     console.error(`Error getting changed files: ${error.message}`);

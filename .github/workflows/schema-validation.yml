@@ -46,8 +46,12 @@ jobs:
       
       - name: Check required files
         run: |
-          # Ensure each event version has schema.json, metadata.json, and examples/
+          # Each production event version needs schema.json, metadata.json, and examples/.
+          # events/test/InvalidTestEvent is an intentional negative fixture.
           find events -type d -name "v*" | while read version_dir; do
+            case "$version_dir" in
+              events/test/InvalidTestEvent/*) continue ;;
+            esac
             if [ ! -f "$version_dir/schema.json" ]; then
               echo "ERROR: Missing schema.json in $version_dir"
               exit 1
