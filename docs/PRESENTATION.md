@@ -1,11 +1,14 @@
-# Event Registry Proposal
-## Git-Based Event Registry for Amazon MQ + MassTransit
+# Event Registry
+
+Design notes for a Git-based registry of event schemas and the C# records generated from them.
+
+The CDK and Amazon MQ sections below are a design sketch. This repository does not provision a broker. What exists is the schemas, the validation tools, and the .NET generator.
 
 ---
 
 ## Agenda
 
-1. The Problem We're Solving
+1. The problem
 2. What is an Event Registry?
 3. How It Fits Contract-First Messaging
 4. Architecture Overview
@@ -18,13 +21,13 @@
 
 ---
 
-## 1. The Problem We're Solving
+## 1. The problem
 
 ### Current State Challenges
 
 - **Scattered Definitions** — Event schemas buried in individual service repos
-- **Inconsistent Naming** — No enforced conventions across teams
-- **Discovery Nightmare** — New teams can't find existing events
+- **Inconsistent Naming** — No enforced conventions across services
+- **Discovery Nightmare** — Existing events are hard to find
 - **Weak Governance** — No control over breaking changes
 - **Manual Infrastructure** — Queue/exchange setup is error-prone
 - **Integration Bugs** — Type mismatches discovered in production
@@ -66,7 +69,7 @@ event-registry/
 - **Ownership Metadata** (producer, consumers)
 - **Version History** (immutable snapshots)
 - **Validation Tools** (CI pipeline)
-- **Code Generators** (CDK-driven)
+- **Code Generators** (C# records and MassTransit consumer scaffolding)
 
 ---
 
@@ -406,6 +409,8 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
 ## 10. Implementation Roadmap
 
+The week-by-week list below is an old sketch. It is not a delivery plan for this repository.
+
 ### Phase 1: Foundation (Weeks 1-2)
 
 - [ ] Create Git repository structure
@@ -435,7 +440,7 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 - [ ] Onboard **Orders** domain
 - [ ] Migrate 3-5 existing events to registry
 - [ ] Generate contracts and deploy infrastructure
-- [ ] Train development team
+- [ ] Compare generated contracts with the sample payloads
 - [ ] Gather feedback and iterate
 
 ### Phase 5: Rollout (Weeks 9-12)
@@ -458,28 +463,17 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
 ## Summary
 
-### What We're Proposing
+### What this repository is
 
-A **Git-based event registry** that serves as the **single source of truth** for all domain events, integrated with **AWS CDK** for automation.
+A Git repository of JSON Schemas, with checks for validity and compatibility, and a generator that emits C# records. AWS CDK in the sections above is not code in this tree.
 
-### Why Now?
+### What is implemented
 
-- Migration to Amazon MQ + MassTransit creates opportunity
-- Growing service count = growing integration complexity
-- API-first strategy proven successful, extend to events
+- Schemas, naming checks, and compatibility checks
+- GitHub Actions under `.github/workflows/`
+- .NET contract generation and MassTransit consumer scaffolding
 
-### What Success Looks Like
-
-- **6 months**: 80% of services using generated contracts
-- **1 year**: Zero schema-related production incidents
-- **Ongoing**: Event integration time reduced from days to hours
-
-### Next Steps
-
-1. **Approve** this proposal
-2. **Start** implementation
-3. **Schedule** kickoff for Phase 1
-4. **Identify** pilot domain (recommend Orders)
+Publishing packages and provisioning a broker are out of scope.
 
 ---
 

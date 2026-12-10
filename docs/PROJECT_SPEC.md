@@ -1,5 +1,7 @@
 # Event Registry - Project Specification
 
+Implemented today: JSON Schemas in Git, validation, compatibility checks, and C# record generation. CDK constructs and Amazon MQ provisioning are not in this repository. Sections that describe them are design notes only.
+
 ## Problem Statement
 
 Scaling microservices and adopting message-driven patterns with Amazon MQ and MassTransit surfaces several problems:
@@ -7,7 +9,7 @@ Scaling microservices and adopting message-driven patterns with Amazon MQ and Ma
 - **Scattered Definitions**: Event schemas live in individual service repos, making discovery impossible
 - **Inconsistent Naming**: No enforced conventions for event names, properties, or versioning
 - **Weak Governance**: No central authority for schema evolution or breaking changes
-- **Integration Pain**: New teams struggle to find and understand existing events
+- **Integration Pain**: People new to a codebase struggle to find and understand existing events
 - **Manual Infrastructure**: Queue/exchange setup is manual and error-prone
 - **No Validation**: Services can publish malformed events without detection
 - **Limited Visibility**: No clear view of event ownership, consumers, or lineage
@@ -16,12 +18,8 @@ Without a central registry, an event-driven architecture is hard to scale reliab
 
 ## Target Users
 
-- **Backend Developers**: Adding/consuming events in .NET microservices
-- **Platform Engineers**: Managing Amazon MQ infrastructure and CDK constructs
-- **Solution Architects**: Designing cross-service event flows
-- **New Team Members**: Onboarding and discovering existing events
-- **QA Engineers**: Testing event-driven workflows
-- **DevOps/SRE**: Monitoring event delivery and troubleshooting
+- **.NET developers**: Producing and consuming events with the generated records
+- **Readers of the schemas**: Finding the payload, owner, and version of an event
 
 ## Core Requirements
 
@@ -148,7 +146,7 @@ Without a central registry, an event-driven architecture is hard to scale reliab
 - DLQ triggers → investigate message format mismatch
 
 ### UC-4: Generate Infrastructure from Registry
-**Actor**: Platform Engineer
+**Actor**: Developer (not implemented; no infrastructure generator is in this repository)
 **Goal**: Deploy Amazon MQ resources for new domain
 **Preconditions**: Events defined for domain, CDK configured
 **Steps**:

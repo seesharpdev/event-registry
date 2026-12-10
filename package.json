@@ -1,0 +1,18 @@
+{
+  "name": "event-registry",
+  "private": true,
+  "description": "Schema-first event contracts for message-driven .NET systems",
+  "workspaces": [
+    "tools"
+  ],
+  "scripts": {
+    "validate": "node tools/validate-schema.js --all",
+    "validate-naming": "node tools/validate-schema.js --check-naming",
+    "validate-examples": "node tools/validate-schema.js --validate-examples",
+    "compatibility": "node tools/check-compatibility.js --all",
+    "compatibility-changed": "node tools/check-compatibility.js --changed-only",
+    "generate": "node tools/generate-contracts/dotnet-generator.js --output ./generated",
+    "generate-consumers": "node tools/generate-consumers/consumer-generator.js --output ./generated",
+    "generate-consumers-all": "node tools/generate-consumers/consumer-generator.js --output ./generated --all-services"
+  }
+}
