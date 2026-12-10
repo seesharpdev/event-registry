@@ -70,7 +70,7 @@ Each event has a single **producer service** (defined in metadata.json):
 4. **Approval and merge**:
    - Domain owner approves
    - PR is merged to main
-   - CI generates contracts and publishes to NuGet
+   - CI generates contracts and packs them as a build check. It does not publish to NuGet
 
 5. **CDK deployment**:
    - Infrastructure provisioned automatically
