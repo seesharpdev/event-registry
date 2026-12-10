@@ -7,7 +7,7 @@ MassTransit consumer scaffolding for consuming domain events.
 This project contains {{events.length}} consumer(s):
 
 {{#each events}}
-- **{{eventName}}Consumer** - Consumes `{{eventName}}` events from the `{{domain}}` domain{{versionsText}}
+- **{{eventName}}Consumer** - Consumes `{{eventName}}` events from the `{{domain}}` domain.{{versionsText}}
 {{/each}}
 
 ## Setup
@@ -20,14 +20,14 @@ dotnet restore
 
 ### 2. Implement Business Logic
 
-Each consumer has a `TODO` comment where you should implement your business logic:
+Each consumer has one `Consume` method per schema version. Implement the business logic in each method:
 
 ```csharp
-public async Task Consume(ConsumeContext<OrderCreated> context)
+public async Task Consume(ConsumeContext<V1.OrderCreated> context)
 {
     var message = context.Message;
-    
-    // TODO: Implement your business logic here
+
+    // TODO: Implement your business logic for this version
     // Example:
     // await _billingService.CreateInvoiceAsync(message.OrderId, message.TotalAmount);
 }
@@ -96,16 +96,16 @@ public async Task Consume_OrderCreated_ProcessesSuccessfully()
     var logger = Mock.Of<ILogger<OrderCreatedConsumer>>();
     var consumer = new OrderCreatedConsumer(logger);
     
-    var message = new OrderCreated(
+    var message = new V1.OrderCreated(
         OrderId: Guid.NewGuid(),
         CustomerId: Guid.NewGuid(),
         TotalAmount: 100.00m,
         Currency: "USD",
         CreatedAt: DateTimeOffset.UtcNow,
-        Items: new List<OrderCreatedItem>()
+        Items: new List<V1.OrderCreatedItem>()
     );
     
-    var context = Mock.Of<ConsumeContext<OrderCreated>>(
+    var context = Mock.Of<ConsumeContext<V1.OrderCreated>>(
         x => x.Message == message
     );
     
@@ -132,10 +132,10 @@ public async Task Consumer_HandlesEvent()
 
     try
     {
-        await harness.InputQueueSendEndpoint.Send(new OrderCreated(...));
+        await harness.InputQueueSendEndpoint.Send(new V1.OrderCreated(...));
 
-        Assert.True(await harness.Consumed.Any<OrderCreated>());
-        Assert.True(await consumerHarness.Consumed.Any<OrderCreated>());
+        Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
+        Assert.True(await consumerHarness.Consumed.Any<V1.OrderCreated>());
     }
     finally
     {
@@ -149,7 +149,7 @@ public async Task Consumer_HandlesEvent()
 Consumers should handle exceptions appropriately:
 
 ```csharp
-public async Task Consume(ConsumeContext<OrderCreated> context)
+public async Task Consume(ConsumeContext<V1.OrderCreated> context)
 {
     try
     {

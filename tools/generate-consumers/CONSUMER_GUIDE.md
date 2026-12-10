@@ -5,7 +5,7 @@ This guide explains how to generate MassTransit consumer scaffolding for service
 ## Overview
 
 The consumer generator reads event metadata to determine which services consume which events, then generates:
-- C# consumer classes implementing `IConsumer<TEvent>`
+- C# consumer classes implementing `IConsumer<T>` for each schema version the service consumes
 - Project file with MassTransit and dependencies
 - Comprehensive README with setup instructions
 - Proper logging and error handling structure
@@ -69,14 +69,17 @@ generated/
 ```csharp
 using MassTransit;
 using Microsoft.Extensions.Logging;
-using EventContracts.Orders.V2;
+using V1 = EventContracts.Orders.V1;
+using V2 = EventContracts.Orders.V2;
 
 namespace BillingService.Consumers;
 
 /// <summary>
-/// Event emitted when a new order is successfully created.
+/// Event emitted when a new order is successfully created. Version 2 adds optional shipping address and customer contact details.
 /// </summary>
-public class OrderCreatedConsumer : IConsumer<OrderCreated>
+public class OrderCreatedConsumer :
+    IConsumer<V1.OrderCreated>,
+    IConsumer<V2.OrderCreated>
 {
     private readonly ILogger<OrderCreatedConsumer> _logger;
 
@@ -85,23 +88,47 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
         _logger = logger;
     }
 
-    public async Task Consume(ConsumeContext<OrderCreated> context)
+    public async Task Consume(ConsumeContext<V1.OrderCreated> context)
     {
         var message = context.Message;
-        
+
         _logger.LogInformation(
-            "Consuming {EventName} from {Domain} domain",
-            nameof(OrderCreated),
+            "Consuming {EventName} {Version} from {Domain} domain",
+            nameof(V1.OrderCreated),
+            "v1",
             "orders"
         );
 
         // TODO: Implement your business logic here
-        
+
         await Task.CompletedTask;
 
         _logger.LogInformation(
-            "Successfully consumed {EventName}",
-            nameof(OrderCreated)
+            "Successfully consumed {EventName} {Version}",
+            nameof(V1.OrderCreated),
+            "v1"
+        );
+    }
+
+    public async Task Consume(ConsumeContext<V2.OrderCreated> context)
+    {
+        var message = context.Message;
+
+        _logger.LogInformation(
+            "Consuming {EventName} {Version} from {Domain} domain",
+            nameof(V2.OrderCreated),
+            "v2",
+            "orders"
+        );
+
+        // TODO: Implement your business logic here
+
+        await Task.CompletedTask;
+
+        _logger.LogInformation(
+            "Successfully consumed {EventName} {Version}",
+            nameof(V2.OrderCreated),
+            "v2"
         );
     }
 }
@@ -109,12 +136,11 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
 ## Version Handling
 
-When multiple versions of the same event exist (e.g., `OrderCreated` v1 and v2), the generator:
-- Creates **one consumer class** per event type
-- Uses the **latest version** for the consumer interface (`EventContracts.Orders.V2.OrderCreated`)
-- Notes all versions in the README
+Each schema version is its own CLR type. `EventContracts.Orders.V1.OrderCreated` and `EventContracts.Orders.V2.OrderCreated` are different messages, and MassTransit routes on the full type. A consumer for one version does not receive the other.
 
-This is because MassTransit consumers should typically handle all versions of an event type gracefully.
+For each service and event name, the generator writes one class. That class implements `IConsumer<T>` for every version the service consumes, using a namespace alias per version (`using V1 = EventContracts.Orders.V1`). Versions are ordered numerically, so `v2` comes before `v10`. `retired` and `sunset` versions are skipped. `active` and `deprecated` versions are included.
+
+A service listed only on v2, such as `notification-service` for `OrderCreated`, gets `IConsumer<V2.OrderCreated>` and no v1 method. The generated README names each `Consume` method.
 
 ## Integration Steps
 
@@ -132,10 +158,10 @@ Or manually in `.csproj`:
 
 ### 2. Implement Business Logic
 
-Replace the `TODO` comments with your actual implementation:
+Replace the `TODO` comments with your actual implementation. Each version has its own `Consume` method:
 
 ```csharp
-public async Task Consume(ConsumeContext<OrderCreated> context)
+public async Task Consume(ConsumeContext<V1.OrderCreated> context)
 {
     var message = context.Message;
     
@@ -317,16 +343,16 @@ public class OrderCreatedConsumerTests
         
         var consumer = new OrderCreatedConsumer(logger.Object, billingService.Object);
         
-        var message = new OrderCreated(
+        var message = new V1.OrderCreated(
             OrderId: Guid.NewGuid(),
             CustomerId: Guid.NewGuid(),
             TotalAmount: 100.00m,
             Currency: "USD",
             CreatedAt: DateTimeOffset.UtcNow,
-            Items: new List<OrderCreatedItem>()
+            Items: new List<V1.OrderCreatedItem>()
         );
         
-        var context = Mock.Of<ConsumeContext<OrderCreated>>(
+        var context = Mock.Of<ConsumeContext<V1.OrderCreated>>(
             x => x.Message == message
         );
         
@@ -366,13 +392,13 @@ public class OrderCreatedConsumerIntegrationTests
         var harness = provider.GetRequiredService<ITestHarness>();
         await harness.Start();
 
-        var message = new OrderCreated(/* ... */);
+        var message = new V1.OrderCreated(/* ... */);
         await harness.Bus.Publish(message);
 
-        Assert.True(await harness.Consumed.Any<OrderCreated>());
+        Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
         
         var consumerHarness = harness.GetConsumerHarness<OrderCreatedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<OrderCreated>());
+        Assert.True(await consumerHarness.Consumed.Any<V1.OrderCreated>());
     }
 }
 ```
@@ -487,7 +513,7 @@ jobs:
 4. **Keep It Simple** - Consumers should orchestrate, not implement complex logic
 5. **Test Thoroughly** - Unit test business logic, integration test with test harness
 6. **Monitor** - Use MassTransit's built-in metrics and health checks
-7. **Version Compatibility** - Ensure consumers can handle old event versions gracefully
+7. **Version Compatibility** - Implement the Consume method for each schema version the service still receives
 
 ## Related Documentation
 
