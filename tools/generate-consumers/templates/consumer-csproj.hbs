@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- event-registry:generated-consumer -->
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -15,8 +16,11 @@
     <!-- Logging -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     
-    <!-- Event Contracts -->
-    <PackageReference Include="{{contractsPackageId}}" Version="{{contractsPackageVersion}}" />
+    <!-- Generated contracts when present, otherwise the NuGet package -->
+    <ProjectReference Include="../{{contractsPackageId}}/{{contractsPackageId}}.csproj"
+                      Condition="Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+    <PackageReference Include="{{contractsPackageId}}" Version="{{contractsPackageVersion}}"
+                      Condition="!Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
   </ItemGroup>
 
 </Project>

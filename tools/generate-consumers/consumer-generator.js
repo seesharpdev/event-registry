@@ -15,8 +15,11 @@ const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
 const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
-const { toCSharpNamespace } = require('../generate-contracts/type-mapper');
+const { toCSharpDomainName, toCSharpNamespace } = require('../generate-contracts/type-mapper');
 const { eventsDirectory } = require('../validate-schema-helpers');
+
+/** Marks files this generator may delete on a later run. */
+const GENERATED_FILE_MARKER = 'event-registry:generated-consumer';
 
 /**
  * Parse command line arguments
@@ -204,6 +207,205 @@ function getEventNamespace(domain, version) {
 }
 
 /**
+ * Numeric rank of a schema version folder. v2 is 2, v10 is 10.
+ * @param {string} version
+ * @returns {number}
+ */
+function versionNumber(version) {
+  return parseInt(version.slice(1), 10);
+}
+
+/**
+ * C# alias for a schema version folder. v1 is V1, v10 is V10.
+ * @param {string} version
+ * @returns {string}
+ */
+function versionAlias(version) {
+  return `V${versionNumber(version)}`;
+}
+
+/**
+ * Retired and sunset versions are no longer delivered.
+ * @param {string} status
+ * @returns {boolean}
+ */
+function isSkippedStatus(status) {
+  return status === 'retired' || status === 'sunset';
+}
+
+/**
+ * The service folder has to be a child of the output directory.
+ * @param {string} outputDir
+ * @param {string} serviceDir
+ */
+function assertServiceInsideOutput(outputDir, serviceDir) {
+  const outputRoot = path.resolve(outputDir);
+  const serviceRoot = path.resolve(serviceDir);
+  const relative = path.relative(outputRoot, serviceRoot);
+  const parts = relative.split(path.sep);
+  const escapes = relative === '' || parts.includes('..') || path.isAbsolute(relative);
+  if (escapes) {
+    throw new Error(
+      `Refusing to generate into "${serviceRoot}". `
+      + `The service folder must be strictly inside "${outputRoot}".`
+    );
+  }
+}
+
+/**
+ * Drop previously generated consumer classes so a retired version does not linger.
+ * @param {string} consumersDir
+ */
+function clearGeneratedConsumers(consumersDir) {
+  if (!fs.existsSync(consumersDir)) {
+    return;
+  }
+  for (const name of fs.readdirSync(consumersDir)) {
+    if (!name.endsWith('.cs')) {
+      continue;
+    }
+    const filePath = path.join(consumersDir, name);
+    const text = fs.readFileSync(filePath, 'utf8');
+    if (text.includes(GENERATED_FILE_MARKER)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+}
+
+/**
+ * A service directory whose csproj was written by this generator.
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function isGeneratedConsumerProject(dir) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+    return false;
+  }
+  return fs.readdirSync(dir).some(name => {
+    if (!name.endsWith('.Consumers.csproj')) {
+      return false;
+    }
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    return text.includes(GENERATED_FILE_MARKER);
+  });
+}
+
+/**
+ * Remove consumer projects for services that no longer consume any event.
+ * Leaves the generated contracts project in place.
+ * @param {string} outputDir
+ * @param {Set<string>} activeServices
+ */
+function removeStaleConsumerProjects(outputDir, activeServices) {
+  if (!fs.existsSync(outputDir)) {
+    return;
+  }
+  for (const name of fs.readdirSync(outputDir)) {
+    if (activeServices.has(name)) {
+      continue;
+    }
+    const dir = path.join(outputDir, name);
+    if (!isGeneratedConsumerProject(dir)) {
+      continue;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log(`   Removed stale consumer project: ${name}`);
+  }
+}
+
+/**
+ * Remove one generated service project when that service consumes nothing.
+ * @param {string} outputDir
+ * @param {string} serviceName
+ * @returns {boolean}
+ */
+function removeConsumerProject(outputDir, serviceName) {
+  const serviceDir = path.join(outputDir, serviceName);
+  assertServiceInsideOutput(outputDir, serviceDir);
+  if (!isGeneratedConsumerProject(serviceDir)) {
+    return false;
+  }
+  fs.rmSync(serviceDir, { recursive: true, force: true });
+  return true;
+}
+
+/**
+ * Class and file name. The domain is included when one service consumes
+ * the same event name from more than one domain.
+ * @param {string} eventName
+ * @param {string} domain
+ * @param {boolean} sharedName
+ * @returns {string}
+ */
+function consumerClassName(eventName, domain, sharedName) {
+  if (!sharedName) {
+    return `${eventName}Consumer`;
+  }
+  return `${toCSharpDomainName(domain)}${eventName}Consumer`;
+}
+
+/**
+ * One group per domain and event name. Versions the service consumes are kept,
+ * except retired and sunset, and ordered numerically.
+ * @param {Array} events
+ * @returns {Array<object>} Groups ordered by version number
+ */
+function groupEventsByName(events) {
+  const groups = new Map();
+
+  for (const event of events) {
+    const status = event.metadata && event.metadata.status;
+    if (isSkippedStatus(status)) {
+      continue;
+    }
+    const key = `${event.domain}/${event.eventName}`;
+    if (!groups.has(key)) {
+      groups.set(key, []);
+    }
+    groups.get(key).push(event);
+  }
+
+  const grouped = Array.from(groups.values()).map(versions => {
+    versions.sort((left, right) => versionNumber(left.version) - versionNumber(right.version));
+    const latest = versions[versions.length - 1];
+    const description = latest.schema && latest.schema.description
+      ? latest.schema.description
+      : `Consumes ${latest.eventName} events`;
+    return {
+      eventName: latest.eventName,
+      domain: latest.domain,
+      description,
+      versions
+    };
+  });
+
+  const nameCounts = new Map();
+  for (const group of grouped) {
+    nameCounts.set(group.eventName, (nameCounts.get(group.eventName) || 0) + 1);
+  }
+  for (const group of grouped) {
+    group.className = consumerClassName(
+      group.eventName,
+      group.domain,
+      nameCounts.get(group.eventName) > 1
+    );
+  }
+  return grouped;
+}
+
+/**
+ * Sentence listing the Consume method for each version, in numeric order.
+ * @param {{ eventName: string, versions: Array }} group
+ * @returns {string}
+ */
+function consumeMethodsText(group) {
+  const methods = group.versions.map(event =>
+    `${versionAlias(event.version)}.${group.eventName}`
+  );
+  return ` One Consume method per version: ${methods.join(', ')}.`;
+}
+
+/**
  * Initialize Handlebars templates
  */
 function initializeTemplates() {
@@ -223,18 +425,20 @@ function initializeTemplates() {
 /**
  * Generate consumer class
  */
-function generateConsumer(event, namespace, templates) {
-  const eventNamespace = getEventNamespace(event.domain, event.version);
-  const className = `${event.eventName}Consumer`;
+function generateConsumer(group, namespace, templates) {
+  const versions = group.versions.map(event => ({
+    alias: versionAlias(event.version),
+    version: event.version,
+    eventNamespace: getEventNamespace(event.domain, event.version)
+  }));
 
   const data = {
     namespace,
-    className,
-    eventNamespace,
-    eventName: event.eventName,
-    domain: event.domain,
-    version: event.version,
-    description: event.schema.description || `Consumes ${event.eventName} events`
+    className: group.className,
+    eventName: group.eventName,
+    domain: group.domain,
+    description: group.description,
+    versions
   };
 
   return templates.consumer(data);
@@ -261,24 +465,12 @@ function generateProjectFile(serviceName, namespace, templates) {
  * Generate README
  */
 function generateReadme(serviceName, events, templates) {
-  // Deduplicate by event name, keeping info about all versions
-  const eventMap = new Map();
-  
-  for (const event of events) {
-    if (!eventMap.has(event.eventName)) {
-      eventMap.set(event.eventName, {
-        eventName: event.eventName,
-        domain: event.domain,
-        description: event.schema.description || event.eventName,
-        versions: []
-      });
-    }
-    eventMap.get(event.eventName).versions.push(event.version);
-  }
-
-  const uniqueEvents = Array.from(eventMap.values()).map(e => ({
-    ...e,
-    versionsText: e.versions.length > 1 ? ` (versions: ${e.versions.join(', ')})` : ''
+  const uniqueEvents = groupEventsByName(events).map(group => ({
+    eventName: group.eventName,
+    className: group.className,
+    domain: group.domain,
+    description: group.description,
+    versionsText: consumeMethodsText(group)
   }));
 
   const data = {
@@ -295,17 +487,21 @@ function generateReadme(serviceName, events, templates) {
  * Generate consumers for a service
  */
 function generateForService(serviceName, events, options, templates) {
+  const serviceDir = path.join(options.output, serviceName);
+  assertServiceInsideOutput(options.output, serviceDir);
+
+  const groups = groupEventsByName(events);
+  const versionCount = groups.reduce((count, group) => count + group.versions.length, 0);
   console.log(`\n📦 Generating consumers for: ${serviceName}`);
-  console.log(`   Events to consume: ${events.length}`);
+  console.log(`   Events to consume: ${versionCount}`);
 
   const namespace = toNamespace(serviceName, options.namespace);
-  const serviceDir = path.join(options.output, serviceName);
   const consumersDir = path.join(serviceDir, 'Consumers');
 
-  // Create directories
   if (!fs.existsSync(consumersDir)) {
     fs.mkdirSync(consumersDir, { recursive: true });
   }
+  clearGeneratedConsumers(consumersDir);
 
   const results = {
     service: serviceName,
@@ -314,36 +510,26 @@ function generateForService(serviceName, events, options, templates) {
     errors: []
   };
 
-  // Deduplicate events by event name (keep latest version for generation)
-  const eventMap = new Map();
-  for (const event of events) {
-    const existing = eventMap.get(event.eventName);
-    if (!existing || event.version > existing.version) {
-      eventMap.set(event.eventName, event);
-    }
-  }
+  console.log(`   Unique event types: ${groups.length}`);
 
-  const uniqueEvents = Array.from(eventMap.values());
-  console.log(`   Unique event types: ${uniqueEvents.length}`);
-
-  // Generate consumer for each unique event
-  for (const event of uniqueEvents) {
+  for (const group of groups) {
     try {
-      const consumerCode = generateConsumer(event, namespace, templates);
-      const consumerPath = path.join(consumersDir, `${event.eventName}Consumer.cs`);
-      
+      const consumerCode = generateConsumer(group, namespace, templates);
+      const consumerPath = path.join(consumersDir, `${group.className}.cs`);
+
       fs.writeFileSync(consumerPath, consumerCode, 'utf8');
-      
+
       console.log(`   ✅ Generated: ${path.relative(process.cwd(), consumerPath)}`);
       results.consumers.push({
-        eventName: event.eventName,
+        eventName: group.eventName,
         path: consumerPath
       });
     } catch (error) {
-      console.error(`   ❌ Failed to generate consumer for ${event.eventName}: ${error.message}`);
+      const message = error.message;
+      console.error(`   ❌ Failed to generate consumer for ${group.eventName}: ${message}`);
       results.errors.push({
-        eventName: event.eventName,
-        error: error.message
+        eventName: group.eventName,
+        error: message
       });
     }
   }
@@ -401,9 +587,13 @@ function main() {
       const results = generateForService(service, events, options, templates);
       allResults.push(results);
     }
+    removeStaleConsumerProjects(options.output, new Set(consumerMap.keys()));
   } else {
     const service = options.service;
     if (!consumerMap.has(service)) {
+      if (removeConsumerProject(options.output, service)) {
+        console.error(`   Removed stale project for ${service}`);
+      }
       console.error(`\n❌ Error: No events found for consumer "${service}"`);
       console.error(`   Available consumers: ${Array.from(consumerMap.keys()).join(', ')}`);
       process.exit(1);
@@ -449,5 +639,19 @@ function main() {
   console.log('  4. Configure RabbitMQ connection');
 }
 
-// Run
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  GENERATED_FILE_MARKER,
+  consumeMethodsText,
+  findAllEvents,
+  generateConsumer,
+  generateForService,
+  groupEventsByConsumer,
+  groupEventsByName,
+  initializeTemplates,
+  removeConsumerProject,
+  removeStaleConsumerProjects
+};
