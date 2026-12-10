@@ -8,18 +8,28 @@
  *   node check-compatibility.js <schema-path> [base-branch]
  *   node check-compatibility.js --all [base-branch]
  *   node check-compatibility.js --changed-only [base-branch]
+ *   node check-compatibility.js --verify-versions [base-branch]
  * 
  * Examples:
  *   node check-compatibility.js events/orders/OrderCreated/v1/schema.json main
  *   node check-compatibility.js --all origin/main
  *   node check-compatibility.js --changed-only
+ *   node check-compatibility.js --verify-versions origin/main
  */
 
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 const { diff } = require('json-schema-diff');
-const { loadJsonFile, findAllSchemas, parseEventPath, isExcludedFixture, eventsDirectory, repositoryRoot } = require('./validate-schema-helpers');
+const {
+  loadJsonFile,
+  findAllSchemas,
+  parseEventPath,
+  isExcludedFixture,
+  isValidVersionFolder,
+  eventsDirectory,
+  repositoryRoot
+} = require('./validate-schema-helpers');
 
 /**
  * Classification of schema changes
@@ -43,7 +53,7 @@ const BREAKING_CHANGE_TYPES = new Set([
  */
 function getFileFromBranch(filePath, branch) {
   try {
-    const relativePath = path.relative(process.cwd(), filePath).replace(/\\/g, '/');
+    const relativePath = path.relative(repositoryRoot(), filePath).replace(/\\/g, '/');
     const content = execSync(`git show ${branch}:${relativePath}`, { 
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe']
@@ -66,7 +76,7 @@ function getChangedSchemas(baseBranch) {
     return changedFiles
       .filter(file => file.endsWith('schema.json') && file.includes('events/'))
       .filter(file => !isExcludedFixture(file))
-      .map(file => path.resolve(process.cwd(), file));
+      .map(file => path.resolve(repositoryRoot(), file));
   } catch (error) {
     console.error(`Error getting changed files: ${error.message}`);
     return [];
@@ -473,51 +483,393 @@ function checkChangedSchemas(baseBranch = 'main') {
   return incompatible.length === 0;
 }
 
-// Main CLI logic
-const args = process.argv.slice(2);
+/**
+ * True when git can resolve the ref to a commit.
+ * @param {string} ref
+ * @returns {boolean}
+ */
+function gitRefExists(ref) {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', ref], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+/**
+ * Pick the comparison ref. An explicit argument wins. Otherwise, in GitHub
+ * Actions, use the PR base. Fall back from main to origin/main when CI has
+ * a detached HEAD and only the remote-tracking ref exists.
+ * @param {string|undefined} explicit
+ * @param {{ useGithubBase?: boolean }} [options]
+ * @returns {string}
+ */
+function resolveBaseBranch(explicit, options = {}) {
+  let requested = explicit;
+  if (!requested && options.useGithubBase && process.env.GITHUB_BASE_REF) {
+    requested = `origin/${process.env.GITHUB_BASE_REF}`;
+  }
+  if (!requested) {
+    requested = 'main';
+  }
+
+  if (gitRefExists(requested)) {
+    return requested;
+  }
+
+  if (!requested.startsWith('origin/')) {
+    const remoteRef = `origin/${requested}`;
+    if (gitRefExists(remoteRef)) {
+      return remoteRef;
+    }
+  }
+
+  return requested;
+}
+
+/**
+ * First non-flag argument, used as the base branch.
+ * @param {string[]} args
+ * @returns {string|undefined}
+ */
+function positionalBase(args) {
+  const flags = new Set(['--all', '--changed-only', '--verify-versions', '--help', '-h']);
+  return args.find(arg => !flags.has(arg));
+}
+
+/**
+ * @param {string} version
+ * @returns {number|null}
+ */
+function versionNumber(version) {
+  const match = /^v(\d+)$/.exec(version);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * @param {string} version
+ * @returns {string}
+ */
+function suggestNextVersion(version) {
+  const number = versionNumber(version);
+  return number === null ? 'v2' : `v${number + 1}`;
+}
+
+/**
+ * @param {string} filePath
+ * @returns {string}
+ */
+function toRepoRelative(filePath) {
+  return path.relative(repositoryRoot(), filePath).replace(/\\/g, '/');
+}
+
+/**
+ * Version folders for an event on a git ref. Empty when the event is new.
+ * @param {string} domain
+ * @param {string} eventName
+ * @param {string} ref
+ * @returns {string[]}
+ */
+function listVersionsOnRef(domain, eventName, ref) {
+  const rel = `events/${domain}/${eventName}`;
+  try {
+    const output = execFileSync(
+      'git',
+      ['ls-tree', '--name-only', `${ref}:${rel}`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    return output
+      .split('\n')
+      .map(line => line.trim())
+      .filter(name => isValidVersionFolder(name));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Version folders for an event in the working tree.
+ * @param {string} domain
+ * @param {string} eventName
+ * @returns {string[]}
+ */
+function listLocalVersions(domain, eventName) {
+  const dir = path.join(eventsDirectory(), domain, eventName);
+  if (!fs.existsSync(dir)) {
+    return [];
+  }
+  return fs.readdirSync(dir).filter(name => isValidVersionFolder(name));
+}
+
+/**
+ * New version folders strictly newer than the published version.
+ * @param {{ domain: string, eventName: string, version: string }} parsed
+ * @param {string} baseBranch
+ * @returns {string[]}
+ */
+function newerVersionAdded(parsed, baseBranch) {
+  const current = versionNumber(parsed.version);
+  if (current === null) {
+    return [];
+  }
+  const onBase = new Set(listVersionsOnRef(parsed.domain, parsed.eventName, baseBranch));
+  return listLocalVersions(parsed.domain, parsed.eventName).filter(version => {
+    const number = versionNumber(version);
+    return number !== null && number > current && !onBase.has(version);
+  });
+}
+
+/**
+ * @param {string} filePath
+ * @param {string} contents
+ */
+function writeText(filePath, contents) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, contents);
+}
+
+/**
+ * @returns {string}
+ */
+function markerFile() {
+  return path.join(repositoryRoot(), 'tools', 'breaking-changes-detected');
+}
+
+/**
+ * @param {string} baseBranch
+ * @param {Array<{ schema: string, message: string, changes: Array<{ description: string }> }>} failures
+ * @param {Array<{ schema: string, compatible: boolean }>} checked
+ */
+function writeVersionReport(baseBranch, failures, checked) {
+  const lines = [
+    '# Version increment check',
+    '',
+    `Base: \`${baseBranch}\``,
+    ''
+  ];
+
+  if (checked.length === 0) {
+    lines.push('No schema files changed.');
+    lines.push('');
+  } else {
+    lines.push('Checked schemas:');
+    lines.push('');
+    checked.forEach(item => {
+      const status = item.compatible ? 'compatible' : 'breaking';
+      lines.push(`- \`${item.schema}\` (${status})`);
+    });
+    lines.push('');
+  }
+
+  if (failures.length === 0) {
+    lines.push('✅ No breaking changes without a new version folder.');
+  } else {
+    lines.push('❌ Breaking change without a new version folder.');
+    lines.push('');
+    failures.forEach(failure => {
+      lines.push(`## \`${failure.schema}\``);
+      lines.push('');
+      lines.push(failure.message);
+      lines.push('');
+      failure.changes.forEach(change => {
+        lines.push(`- ${change.description}`);
+      });
+      lines.push('');
+    });
+  }
+
+  const reportPath = path.join(repositoryRoot(), 'tools', 'compatibility-report.md');
+  writeText(reportPath, `${lines.join('\n')}\n`);
+}
+
+/**
+ * @param {Array<{ schema: string }>} failures
+ */
+function writeMarker(failures) {
+  const body = ['Breaking changes detected without version increment.', '']
+    .concat(failures.map(failure => failure.schema))
+    .join('\n');
+  writeText(markerFile(), `${body}\n`);
+}
+
+function removeMarker() {
+  if (fs.existsSync(markerFile())) {
+    fs.unlinkSync(markerFile());
+  }
+}
+
+/**
+ * Fail when a published schema changes in a breaking way.
+ * A new version folder is the place for those changes; editing the published
+ * version is still a failure when that folder is also added.
+ * Writes tools/compatibility-report.md. Writes tools/breaking-changes-detected
+ * when the check fails, and removes it when the check passes.
+ * @param {string} baseBranch
+ * @returns {boolean}
+ */
+function verifyVersionIncrements(baseBranch) {
+  if (!gitRefExists(baseBranch)) {
+    const message = `Base ref not found: ${baseBranch}. `
+      + 'Fetch it and pass it explicitly, for example origin/main.';
+    console.error(`❌ ${message}`);
+    writeVersionReport(baseBranch, [{ schema: '(version increment check)', message, changes: [] }], []);
+    return false;
+  }
+
+  console.log(`🔍 Verifying version increments against ${baseBranch}...\n`);
+  const changedSchemas = getChangedSchemas(baseBranch);
+
+  if (changedSchemas.length === 0) {
+    console.log('✅ No schema changes. Version increment check passed.');
+    writeVersionReport(baseBranch, [], []);
+    removeMarker();
+    return true;
+  }
+
+  const checked = [];
+  const failures = [];
+
+  changedSchemas.forEach(schemaPath => {
+    const result = checkCompatibility(schemaPath, baseBranch);
+    const relative = toRepoRelative(schemaPath);
+    checked.push({ schema: relative, compatible: result.compatible });
+    if (result.compatible) {
+      return;
+    }
+
+    let message = 'Published schema is not backward compatible. '
+      + 'Add a new version folder and keep this version backward compatible.';
+    try {
+      const parsed = parseEventPath(schemaPath);
+      const nextVersion = suggestNextVersion(parsed.version);
+      const nextFolder = `events/${parsed.domain}/${parsed.eventName}/${nextVersion}/`;
+      const added = newerVersionAdded(parsed, baseBranch);
+      if (added.length === 0) {
+        message = `Breaking change without a new version folder. `
+          + `Published version ${parsed.version} is not backward compatible. `
+          + `Add ${nextFolder} and keep ${parsed.version} backward compatible.`;
+      } else {
+        message = `Published version ${parsed.version} is not backward compatible. `
+          + `New version ${added.join(', ')} is present, but `
+          + `${parsed.version} itself still has breaking changes. `
+          + `Revert ${parsed.version} and put those changes only in the new version folder.`;
+      }
+    } catch (error) {
+      message = error.message;
+    }
+
+    failures.push({
+      schema: relative,
+      message,
+      changes: result.breakingChanges || []
+    });
+  });
+
+  writeVersionReport(baseBranch, failures, checked);
+
+  if (failures.length === 0) {
+    console.log('\n✅ Version increment check passed.');
+    removeMarker();
+    return true;
+  }
+
+  console.error('\n❌ Breaking change without a new version folder.\n');
+  failures.forEach(failure => {
+    console.error(`  ${failure.schema}`);
+    console.error(`    ${failure.message}`);
+    failure.changes.forEach(change => {
+      console.error(`    - ${change.description}`);
+    });
+    console.error('');
+  });
+  writeMarker(failures);
+  return false;
+}
+
+/**
+ * Print CLI usage.
+ */
+function printUsage() {
   console.log('Usage:');
   console.log('  node check-compatibility.js <schema-path> [base-branch]');
   console.log('  node check-compatibility.js --all [base-branch]');
   console.log('  node check-compatibility.js --changed-only [base-branch]');
+  console.log('  node check-compatibility.js --verify-versions [base-branch]');
   console.log('');
   console.log('Examples:');
   console.log('  node check-compatibility.js events/orders/OrderCreated/v1/schema.json');
   console.log('  node check-compatibility.js events/orders/OrderCreated/v1/schema.json main');
   console.log('  node check-compatibility.js --all origin/main');
   console.log('  node check-compatibility.js --changed-only');
-  process.exit(0);
+  console.log('  node check-compatibility.js --verify-versions origin/main');
 }
 
-if (args.includes('--all')) {
-  const baseBranch = args[1] || 'main';
-  const compatible = checkAllSchemas(baseBranch);
-  process.exit(compatible ? 0 : 1);
-}
+/**
+ * @param {string[]} args
+ * @returns {never}
+ */
+function main(args) {
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+    printUsage();
+    process.exit(0);
+  }
 
-if (args.includes('--changed-only')) {
-  const baseBranch = args[1] || 'main';
-  const compatible = checkChangedSchemas(baseBranch);
-  process.exit(compatible ? 0 : 1);
-}
+  if (args.includes('--verify-versions')) {
+    const baseBranch = resolveBaseBranch(positionalBase(args), { useGithubBase: true });
+    const ok = verifyVersionIncrements(baseBranch);
+    process.exit(ok ? 0 : 1);
+  }
 
-// Single schema check
-if (args.length >= 1) {
+  if (args.includes('--all')) {
+    const baseBranch = resolveBaseBranch(positionalBase(args));
+    if (!gitRefExists(baseBranch)) {
+      console.error(`❌ Base ref not found: ${baseBranch}`);
+      process.exit(1);
+    }
+    const compatible = checkAllSchemas(baseBranch);
+    process.exit(compatible ? 0 : 1);
+  }
+
+  if (args.includes('--changed-only')) {
+    const baseBranch = resolveBaseBranch(positionalBase(args));
+    if (!gitRefExists(baseBranch)) {
+      console.error(`❌ Base ref not found: ${baseBranch}`);
+      process.exit(1);
+    }
+    const compatible = checkChangedSchemas(baseBranch);
+    process.exit(compatible ? 0 : 1);
+  }
+
+  if (args[0].startsWith('--')) {
+    console.error(`❌ Unknown option: ${args[0]}`);
+    printUsage();
+    process.exit(1);
+  }
+
   const schemaPath = path.resolve(process.cwd(), args[0]);
-  const baseBranch = args[1] || 'main';
-  
+  const baseBranch = resolveBaseBranch(args[1]);
+
   if (!fs.existsSync(schemaPath)) {
     console.error(`❌ Error: Schema file not found: ${schemaPath}`);
     process.exit(1);
   }
-  
+
+  if (!gitRefExists(baseBranch)) {
+    console.error(`❌ Base ref not found: ${baseBranch}`);
+    process.exit(1);
+  }
+
   const result = checkCompatibility(schemaPath, baseBranch);
   process.exit(result.compatible ? 0 : 1);
 }
 
-console.log('Usage:');
-console.log('  node check-compatibility.js <schema-path> [base-branch]');
-console.log('  node check-compatibility.js --all [base-branch]');
-console.log('  node check-compatibility.js --changed-only [base-branch]');
-process.exit(1);
+if (require.main === module) {
+  main(process.argv.slice(2));
+}
+
+module.exports = {
+  analyzeSchemaChange,
+  verifyVersionIncrements,
+  resolveBaseBranch
+};

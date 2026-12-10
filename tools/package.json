@@ -8,6 +8,7 @@
     "validate-examples": "node validate-schema.js --validate-examples",
     "compatibility": "node check-compatibility.js --all",
     "compatibility-changed": "node check-compatibility.js --changed-only",
+    "compatibility-versions": "node check-compatibility.js --verify-versions",
     "generate": "node generate-contracts/dotnet-generator.js --output ../generated",
     "generate-consumers": "node generate-consumers/consumer-generator.js --output ../generated",
     "generate-consumers-all": "node generate-consumers/consumer-generator.js --output ../generated --all-services",
