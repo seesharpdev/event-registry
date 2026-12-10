@@ -5,6 +5,7 @@ const { execFileSync } = require('child_process');
 const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
 const { generateAllContracts } = require('../generate-contracts/dotnet-generator');
 const {
+  GENERATED_FILE_MARKER,
   findAllEvents,
   generateConsumer,
   generateForService,
@@ -18,13 +19,13 @@ const {
 const repoRoot = path.join(__dirname, '..', '..');
 const generator = path.join(__dirname, 'consumer-generator.js');
 
-function fakeEvent(version, status) {
+function fakeEvent(version, status, overrides = {}) {
   return {
-    eventName: 'OrderCreated',
-    domain: 'orders',
+    eventName: overrides.eventName || 'OrderCreated',
+    domain: overrides.domain || 'orders',
     version,
     metadata: { status },
-    schema: { description: 'Order created.' }
+    schema: { description: overrides.description || 'Order created.' }
   };
 }
 
@@ -74,6 +75,7 @@ test('v1 and v2 both become consumer interfaces', () => {
   ]);
   const code = generateConsumer(group, 'BillingService.Consumers', initializeTemplates());
 
+  expect(code).toContain('class OrderCreatedConsumer');
   expect(code).toContain('IConsumer<V1.OrderCreated>');
   expect(code).toContain('IConsumer<V2.OrderCreated>');
   expect(code).toContain('Consume(ConsumeContext<V1.OrderCreated> context)');
@@ -104,44 +106,92 @@ test('regeneration drops a consumer whose version is now retired', () => {
     'Consumers',
     'OrderCreatedConsumer.cs'
   );
-  const stalePath = path.join(
+  const helperPath = path.join(
     outputDir,
     'billing-service',
     'Consumers',
-    'ObsoleteConsumer.cs'
+    'Helper.cs'
   );
 
   try {
     generateForService('billing-service', [fakeEvent('v1', 'active')], options, templates);
-    expect(fs.existsSync(consumerPath)).toBe(true);
-    fs.writeFileSync(stalePath, 'stale');
+    expect(fs.readFileSync(consumerPath, 'utf8')).toContain(GENERATED_FILE_MARKER);
+    fs.writeFileSync(helperPath, 'hand-written helper');
     generateForService('billing-service', [fakeEvent('v1', 'retired')], options, templates);
     expect(fs.existsSync(consumerPath)).toBe(false);
-    expect(fs.existsSync(stalePath)).toBe(false);
+    expect(fs.readFileSync(helperPath, 'utf8')).toBe('hand-written helper');
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
   }
 });
 
-test('stale service projects are removed and the contracts project is kept', () => {
+test('the same event name in two domains gets a distinct class file', () => {
+  const events = [
+    fakeEvent('v1', 'active', { domain: 'orders' }),
+    fakeEvent('v2', 'active', { domain: 'orders' }),
+    fakeEvent('v1', 'active', { domain: 'billing' })
+  ];
+  const groups = groupEventsByName(events);
+  const classNames = groups.map(group => group.className).sort();
+  expect(classNames).toEqual([
+    'BillingOrderCreatedConsumer',
+    'OrdersOrderCreatedConsumer'
+  ]);
+
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
+  const consumersDir = path.join(outputDir, 'billing-service', 'Consumers');
+  try {
+    generateForService(
+      'billing-service',
+      events,
+      { output: outputDir },
+      initializeTemplates()
+    );
+    const orders = fs.readFileSync(
+      path.join(consumersDir, 'OrdersOrderCreatedConsumer.cs'),
+      'utf8'
+    );
+    const billing = fs.readFileSync(
+      path.join(consumersDir, 'BillingOrderCreatedConsumer.cs'),
+      'utf8'
+    );
+    expect(orders).toContain('using V1 = EventContracts.Orders.V1');
+    expect(orders).toContain('IConsumer<V1.OrderCreated>');
+    expect(orders).toContain('IConsumer<V2.OrderCreated>');
+    expect(billing).toContain('using V1 = EventContracts.Billing.V1');
+    expect(billing).not.toContain('IConsumer<V2.OrderCreated>');
+    expect(fs.existsSync(path.join(consumersDir, 'OrderCreatedConsumer.cs'))).toBe(false);
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test('stale generated projects are removed and hand-written projects are kept', () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
   const stale = path.join(outputDir, 'old-service');
+  const handWritten = path.join(outputDir, 'custom-tool');
   const contracts = path.join(outputDir, 'EventContracts');
+  const marker = `<!-- ${GENERATED_FILE_MARKER} -->`;
   fs.mkdirSync(stale);
-  fs.writeFileSync(path.join(stale, 'OldService.Consumers.csproj'), '<Project />');
+  fs.writeFileSync(path.join(stale, 'OldService.Consumers.csproj'), `<Project>${marker}</Project>`);
+  fs.mkdirSync(handWritten);
+  fs.writeFileSync(path.join(handWritten, 'CustomTool.Consumers.csproj'), '<Project />');
   fs.mkdirSync(contracts);
   fs.writeFileSync(path.join(contracts, 'EventContracts.csproj'), '<Project />');
 
   try {
     removeStaleConsumerProjects(outputDir, new Set(['billing-service']));
     expect(fs.existsSync(stale)).toBe(false);
+    expect(fs.existsSync(path.join(handWritten, 'CustomTool.Consumers.csproj'))).toBe(true);
     expect(fs.existsSync(path.join(contracts, 'EventContracts.csproj'))).toBe(true);
 
+    expect(removeConsumerProject(outputDir, 'custom-tool')).toBe(false);
+    expect(fs.existsSync(handWritten)).toBe(true);
+
     fs.mkdirSync(stale);
-    fs.writeFileSync(path.join(stale, 'OldService.Consumers.csproj'), '<Project />');
+    fs.writeFileSync(path.join(stale, 'OldService.Consumers.csproj'), `<Project>${marker}</Project>`);
     expect(removeConsumerProject(outputDir, 'old-service')).toBe(true);
     expect(fs.existsSync(stale)).toBe(false);
-    expect(fs.existsSync(contracts)).toBe(true);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
   }

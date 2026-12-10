@@ -7,7 +7,7 @@ MassTransit consumer scaffolding for consuming domain events.
 This project contains {{events.length}} consumer(s):
 
 {{#each events}}
-- **{{eventName}}Consumer** - Consumes `{{eventName}}` events from the `{{domain}}` domain.{{versionsText}}
+- **{{className}}** - Consumes `{{eventName}}` events from the `{{domain}}` domain.{{versionsText}}
 {{/each}}
 
 ## Setup
@@ -41,7 +41,7 @@ In your service's startup configuration:
 services.AddMassTransit(x =>
 {
 {{#each events}}
-    x.AddConsumer<{{eventName}}Consumer>();
+    x.AddConsumer<{{className}}>();
 {{/each}}
 
     x.UsingRabbitMq((context, cfg) =>

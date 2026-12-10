@@ -15,8 +15,11 @@ const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
 const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
-const { toCSharpNamespace } = require('../generate-contracts/type-mapper');
+const { toCSharpDomainName, toCSharpNamespace } = require('../generate-contracts/type-mapper');
 const { eventsDirectory } = require('../validate-schema-helpers');
+
+/** Marks files this generator may delete on a later run. */
+const GENERATED_FILE_MARKER = 'event-registry:generated-consumer';
 
 /**
  * Parse command line arguments
@@ -258,14 +261,19 @@ function clearGeneratedConsumers(consumersDir) {
     return;
   }
   for (const name of fs.readdirSync(consumersDir)) {
-    if (name.endsWith('.cs')) {
-      fs.unlinkSync(path.join(consumersDir, name));
+    if (!name.endsWith('.cs')) {
+      continue;
+    }
+    const filePath = path.join(consumersDir, name);
+    const text = fs.readFileSync(filePath, 'utf8');
+    if (text.includes(GENERATED_FILE_MARKER)) {
+      fs.unlinkSync(filePath);
     }
   }
 }
 
 /**
- * A directory written by this generator, not the contracts project beside it.
+ * A service directory whose csproj was written by this generator.
  * @param {string} dir
  * @returns {boolean}
  */
@@ -273,7 +281,13 @@ function isGeneratedConsumerProject(dir) {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
     return false;
   }
-  return fs.readdirSync(dir).some(name => name.endsWith('.Consumers.csproj'));
+  return fs.readdirSync(dir).some(name => {
+    if (!name.endsWith('.Consumers.csproj')) {
+      return false;
+    }
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    return text.includes(GENERATED_FILE_MARKER);
+  });
 }
 
 /**
@@ -316,7 +330,22 @@ function removeConsumerProject(outputDir, serviceName) {
 }
 
 /**
- * One group per event name. Versions the service consumes are kept,
+ * Class and file name. The domain is included when one service consumes
+ * the same event name from more than one domain.
+ * @param {string} eventName
+ * @param {string} domain
+ * @param {boolean} sharedName
+ * @returns {string}
+ */
+function consumerClassName(eventName, domain, sharedName) {
+  if (!sharedName) {
+    return `${eventName}Consumer`;
+  }
+  return `${toCSharpDomainName(domain)}${eventName}Consumer`;
+}
+
+/**
+ * One group per domain and event name. Versions the service consumes are kept,
  * except retired and sunset, and ordered numerically.
  * @param {Array} events
  * @returns {Array<object>} Groups ordered by version number
@@ -329,13 +358,14 @@ function groupEventsByName(events) {
     if (isSkippedStatus(status)) {
       continue;
     }
-    if (!groups.has(event.eventName)) {
-      groups.set(event.eventName, []);
+    const key = `${event.domain}/${event.eventName}`;
+    if (!groups.has(key)) {
+      groups.set(key, []);
     }
-    groups.get(event.eventName).push(event);
+    groups.get(key).push(event);
   }
 
-  return Array.from(groups.values()).map(versions => {
+  const grouped = Array.from(groups.values()).map(versions => {
     versions.sort((left, right) => versionNumber(left.version) - versionNumber(right.version));
     const latest = versions[versions.length - 1];
     const description = latest.schema && latest.schema.description
@@ -348,6 +378,19 @@ function groupEventsByName(events) {
       versions
     };
   });
+
+  const nameCounts = new Map();
+  for (const group of grouped) {
+    nameCounts.set(group.eventName, (nameCounts.get(group.eventName) || 0) + 1);
+  }
+  for (const group of grouped) {
+    group.className = consumerClassName(
+      group.eventName,
+      group.domain,
+      nameCounts.get(group.eventName) > 1
+    );
+  }
+  return grouped;
 }
 
 /**
@@ -391,7 +434,7 @@ function generateConsumer(group, namespace, templates) {
 
   const data = {
     namespace,
-    className: `${group.eventName}Consumer`,
+    className: group.className,
     eventName: group.eventName,
     domain: group.domain,
     description: group.description,
@@ -424,6 +467,7 @@ function generateProjectFile(serviceName, namespace, templates) {
 function generateReadme(serviceName, events, templates) {
   const uniqueEvents = groupEventsByName(events).map(group => ({
     eventName: group.eventName,
+    className: group.className,
     domain: group.domain,
     description: group.description,
     versionsText: consumeMethodsText(group)
@@ -471,7 +515,7 @@ function generateForService(serviceName, events, options, templates) {
   for (const group of groups) {
     try {
       const consumerCode = generateConsumer(group, namespace, templates);
-      const consumerPath = path.join(consumersDir, `${group.eventName}Consumer.cs`);
+      const consumerPath = path.join(consumersDir, `${group.className}.cs`);
 
       fs.writeFileSync(consumerPath, consumerCode, 'utf8');
 
@@ -600,6 +644,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  GENERATED_FILE_MARKER,
   consumeMethodsText,
   findAllEvents,
   generateConsumer,

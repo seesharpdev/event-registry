@@ -138,9 +138,15 @@ public class OrderCreatedConsumer :
 
 Each schema version is its own CLR type. `EventContracts.Orders.V1.OrderCreated` and `EventContracts.Orders.V2.OrderCreated` are different messages, and MassTransit routes on the full type. A consumer for one version does not receive the other.
 
-For each service and event name, the generator writes one class. That class implements `IConsumer<T>` for every version the service consumes, using a namespace alias per version (`using V1 = EventContracts.Orders.V1`). Versions are ordered numerically, so `v2` comes before `v10`. `retired` and `sunset` versions are skipped. `active` and `deprecated` versions are included.
+For each service, domain, and event name, the generator writes one class. That class implements `IConsumer<T>` for every version the service consumes, using a namespace alias per version (`using V1 = EventContracts.Orders.V1`). Versions are ordered numerically, so `v2` comes before `v10`. `retired` and `sunset` versions are skipped. `active` and `deprecated` versions are included.
+
+Groups are keyed by domain and event name. When one service consumes the same event name from two domains, the class and file include the domain (`OrdersOrderCreatedConsumer` and `BillingOrderCreatedConsumer`). A single domain keeps `{EventName}Consumer`.
 
 A service listed only on v2, such as `notification-service` for `OrderCreated`, gets `IConsumer<V2.OrderCreated>` and no v1 method. The generated README names each `Consume` method.
+
+## Regeneration
+
+Generated consumer classes and service projects carry the marker `event-registry:generated-consumer`. A later run deletes marked consumer classes that are no longer produced. `--all-services` deletes a service folder only when its `.Consumers.csproj` carries that marker. Hand-written files under `Consumers/`, and hand-written projects without the marker, stay in place.
 
 ## Integration Steps
 
