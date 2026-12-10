@@ -12,7 +12,12 @@ A central, Git-based event registry that is the source of truth for domain event
 event-registry/
 ├── README.md
 ├── .github/
-│   └── copilot-instructions.md    # Copilot guidance
+│   ├── copilot-instructions.md    # Copilot guidance
+│   └── workflows/
+│       ├── schema-validation.yml      # CI validation pipeline
+│       ├── compatibility-check.yml    # Backward compatibility checks
+│       ├── contract-generation.yml    # .NET contract generation
+│       └── content-check.yml          # Tracked-file term check
 ├── docs/
 │   ├── PROJECT_SPEC.md            # Detailed specification
 │   └── PRESENTATION.md            # Stakeholder presentation
@@ -40,10 +45,6 @@ event-registry/
 │   ├── package.json
 │   └── generate-contracts/
 │       └── README.md
-└── ci/
-    ├── schema-validation.yml      # CI validation pipeline
-    ├── compatibility-check.yml    # Backward compatibility checks
-    └── contract-generation.yml    # .NET contract generation
 ```
 
 ## 🚀 Quick Start

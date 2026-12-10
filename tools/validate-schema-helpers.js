@@ -110,7 +110,17 @@ function parseEventPath(schemaPath) {
 }
 
 /**
- * Recursively find all schema.json files under a directory
+ * events/test/InvalidTestEvent is an intentional negative fixture.
+ * Production walks skip it. Pass the schema path directly to exercise it.
+ */
+function isExcludedFixture(fileOrDir) {
+  const normalized = path.normalize(fileOrDir).replace(/\\/g, '/');
+  return /(?:^|\/)events\/test\/InvalidTestEvent(?:\/|$)/.test(normalized);
+}
+
+/**
+ * Recursively find production schema.json files under a directory.
+ * Skips the InvalidTestEvent fixture.
  */
 function findAllSchemas(rootDir) {
   const schemas = [];
@@ -121,6 +131,10 @@ function findAllSchemas(rootDir) {
       
       for (const entry of entries) {
         const fullPath = path.join(dir, entry.name);
+
+        if (isExcludedFixture(fullPath)) {
+          continue;
+        }
         
         if (entry.isDirectory()) {
           walk(fullPath);
@@ -164,6 +178,7 @@ module.exports = {
   isPastTense,
   isValidVersionFolder,
   parseEventPath,
+  isExcludedFixture,
   findAllSchemas,
   findJsonFiles
 };

@@ -3,6 +3,9 @@
 name: Generate Contracts
 
 on:
+  pull_request:
+    paths:
+      - 'events/**/*.json'
   push:
     branches:
       - main
@@ -54,6 +57,7 @@ jobs:
           dotnet pack EventRegistry.Contracts.csproj -c Release -o ./nupkg
       
       - name: Publish to NuGet feed
+        if: github.event_name != 'pull_request'
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |

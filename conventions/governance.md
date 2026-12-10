@@ -169,7 +169,7 @@ Use GitHub/GitLab CODEOWNERS to enforce domain ownership:
 # Conventions and tools require maintainer approval
 /conventions/ @seesharpdev
 /tools/ @seesharpdev
-/ci/ @seesharpdev
+/.github/workflows/ @seesharpdev
 ```
 
 ## PR Requirements

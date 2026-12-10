@@ -57,7 +57,7 @@ event-registry/
 │               └── examples/        # Sample payloads
 ├── conventions/                      # Governance rules
 ├── tools/                            # Validation & generation
-└── ci/                               # Automated checks
+└── .github/workflows/                # Automated checks
 ```
 
 ### What's In It?
