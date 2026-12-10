@@ -17,7 +17,7 @@ You need Node.js 20+, Git, and the .NET 10 SDK if you want to generate or build 
 
 ```bash
 git clone https://github.com/seesharpdev/event-registry.git
-cd event-registry/tools
+cd event-registry
 npm install
 
 npm run validate
@@ -27,16 +27,7 @@ npm run compatibility
 npm run generate
 ```
 
-`npm run generate` writes C# records to `generated/EventContracts/` and builds that project. The same commands from the repository root:
-
-```bash
-node tools/validate-schema.js --all
-node tools/validate-schema.js --check-naming
-node tools/validate-schema.js --validate-examples
-node tools/check-compatibility.js --all
-node tools/check-compatibility.js --changed-only
-node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
-```
+Run these from the repository root. `npm install` installs the dependencies the scripts use. `npm run generate` writes C# records to `generated/EventContracts/` and builds that project.
 
 Compatibility against another commit:
 
@@ -114,6 +105,7 @@ This repository does not provision a broker or generate infrastructure.
 
 ```
 event-registry/
+├── package.json            # npm scripts, run from this directory
 ├── events/                 # schema.json, metadata.json, examples/
 ├── conventions/            # naming, versioning, schema rules, governance
 ├── tools/                  # Node validation, compatibility, generators

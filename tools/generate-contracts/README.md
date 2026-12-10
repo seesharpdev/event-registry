@@ -28,6 +28,8 @@ generate-contracts/
 From the repository root:
 
 ```bash
+npm run generate
+
 node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
 
 node tools/generate-contracts/dotnet-generator.js \
