@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
 const { DEFAULT_NAMESPACE } = require('../generate-contracts/defaults');
+const { eventsDirectory } = require('../validate-schema-helpers');
 
 /**
  * Parse command line arguments
@@ -109,7 +110,7 @@ Examples:
  * Find all event schemas and their metadata
  */
 function findAllEvents() {
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   const events = [];
 
   function scanDirectory(dir) {

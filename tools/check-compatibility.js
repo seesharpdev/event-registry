@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { diff } = require('json-schema-diff');
-const { loadJsonFile, findAllSchemas, parseEventPath, isExcludedFixture } = require('./validate-schema-helpers');
+const { loadJsonFile, findAllSchemas, parseEventPath, isExcludedFixture, eventsDirectory, repositoryRoot } = require('./validate-schema-helpers');
 
 /**
  * Classification of schema changes
@@ -357,7 +357,7 @@ function checkCompatibility(schemaPath, baseBranch = 'main') {
 function checkAllSchemas(baseBranch = 'main') {
   console.log(`🔍 Checking compatibility for all schemas against ${baseBranch}...\n`);
 
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   const schemas = findAllSchemas(eventsDir);
   console.log(`Found ${schemas.length} schema(s)\n`);
 
@@ -423,7 +423,7 @@ function checkAllSchemas(baseBranch = 'main') {
     }))
   };
 
-  const reportPath = path.join(process.cwd(), 'tools', 'compatibility-report.json');
+  const reportPath = path.join(repositoryRoot(), 'tools', 'compatibility-report.json');
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   console.log(`\n📄 Detailed report written to: ${reportPath}`);
 

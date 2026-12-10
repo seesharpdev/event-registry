@@ -27,6 +27,7 @@ const {
   isPastTense,
   isValidVersionFolder,
   parseEventPath,
+  eventsDirectory,
   findAllSchemas,
   findJsonFiles
 } = require('./validate-schema-helpers');
@@ -324,7 +325,7 @@ function validateSchema(schemaPath) {
 function validateAllSchemas() {
   console.log('🔍 Validating all schemas...\n');
   
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   
   if (!fileExists(eventsDir)) {
     console.log('❌ events/ directory not found');
@@ -402,7 +403,7 @@ function validateAllSchemas() {
 function checkNamingConventions() {
   console.log('🔍 Checking naming conventions...\n');
   
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   const violations = [];
   
   if (!fileExists(eventsDir)) {
@@ -546,7 +547,7 @@ function checkNamingConventions() {
 function validateExamples() {
   console.log('🔍 Validating examples...\n');
   
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   const invalidExamples = [];
   let validCount = 0;
   let totalCount = 0;

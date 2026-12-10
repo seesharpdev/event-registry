@@ -119,6 +119,32 @@ function isExcludedFixture(fileOrDir) {
 }
 
 /**
+ * Repository root. CI runs from the root, where events/ is a direct child.
+ * npm scripts run with the working directory set to tools/.
+ * @returns {string}
+ */
+function repositoryRoot() {
+  if (fileExists(path.join(process.cwd(), 'events'))) {
+    return process.cwd();
+  }
+
+  const parentOfTools = path.join(__dirname, '..');
+  if (fileExists(path.join(parentOfTools, 'events'))) {
+    return parentOfTools;
+  }
+
+  return process.cwd();
+}
+
+/**
+ * Production events directory, whether the process was started at the repo root or in tools/.
+ * @returns {string}
+ */
+function eventsDirectory() {
+  return path.join(repositoryRoot(), 'events');
+}
+
+/**
  * Recursively find production schema.json files under a directory.
  * Skips the InvalidTestEvent fixture.
  */
@@ -179,6 +205,8 @@ module.exports = {
   isValidVersionFolder,
   parseEventPath,
   isExcludedFixture,
+  repositoryRoot,
+  eventsDirectory,
   findAllSchemas,
   findJsonFiles
 };

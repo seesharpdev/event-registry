@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadJsonFile, findAllSchemas, parseEventPath } = require('../validate-schema-helpers');
+const { loadJsonFile, findAllSchemas, parseEventPath, eventsDirectory } = require('../validate-schema-helpers');
 const { parseSchema, validateSchema } = require('./schema-parser');
 const { initializeTemplates, generateRecord, generateCsproj } = require('./template-engine');
 const { resolvePackageId } = require('./defaults');
@@ -95,7 +95,7 @@ function generateContract(schemaPath, outputDir, options = {}) {
 function generateAllContracts(outputDir, options = {}) {
   console.log('🔍 Generating contracts for all events...\n');
   
-  const eventsDir = path.join(process.cwd(), 'events');
+  const eventsDir = eventsDirectory();
   const schemas = findAllSchemas(eventsDir);
   
   console.log(`Found ${schemas.length} schema(s)\n`);
