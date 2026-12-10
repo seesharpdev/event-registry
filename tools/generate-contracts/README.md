@@ -1,72 +1,99 @@
 # .NET Contract Generator
 
-This directory contains templates and logic for generating .NET record classes from JSON Schema event definitions.
+Generates a `net10.0` C# project of record types from the JSON Schemas under `events/`.
 
-## Structure
+## Tree
 
 ```
 generate-contracts/
-├── dotnet-template/
-│   ├── EventContract.hbs       # Handlebars template for record classes
-│   ├── Consumer.hbs             # Template for MassTransit consumers
-│   └── Project.csproj.hbs       # Template for .csproj file
-└── dotnet-generator.js          # Main generator script
+├── defaults.js                 # namespace, authors, package id
+├── dotnet-generator.js         # CLI
+├── schema-parser.js            # schema to a contract definition
+├── template-engine.js          # Handlebars
+├── type-mapper.js              # JSON Schema types to C# types
+├── DESIGN.md
+├── NUGET_PUBLISHING.md         # manual pack/publish; CI does not publish
+├── README.md
+└── templates/
+    ├── csproj.hbs
+    ├── enum.hbs
+    ├── nestedClass.hbs
+    ├── package-readme.md
+    ├── record.hbs
+    └── siblingClass.hbs
 ```
 
 ## Usage
 
-```bash
-# Generate all .NET contracts
-node dotnet-generator.js --output ../../generated/dotnet
+From the repository root:
 
-# Generate for specific domain
-node dotnet-generator.js --domain orders --output ../../generated/dotnet
+```bash
+node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
+
+node tools/generate-contracts/dotnet-generator.js \
+  --event events/orders/OrderCreated/v1/schema.json \
+  --output ./generated/dotnet
 ```
 
-## Generated Output
+From `tools/`:
 
-For a schema `events/orders/OrderCreated/v1/schema.json`:
+```bash
+npm run generate
+```
+
+That script passes `--output ../generated`.
+
+There is no `--domain` flag. Omit `--event` to generate every production schema. `events/test/InvalidTestEvent` is skipped.
+
+## Options
+
+| Flag | Default |
+|------|---------|
+| `--output <dir>` | required |
+| `--event <schema>` | all production schemas |
+| `--namespace <ns>` | `EventContracts` (also the package id) |
+| `--version <ver>` | `1.0.0` |
+| `--authors <name>` | Carlos Souto |
+| `--company <name>` | Carlos Souto |
+
+## Output
+
+```
+{output}/EventContracts/
+├── EventContracts.csproj
+├── README.md
+└── {Domain}/
+    └── {EventName}.cs
+```
+
+Namespaces follow the domain: `EventContracts.Orders`, `EventContracts.Billing`, `EventContracts.Shipping`. The generator builds the project when `dotnet` is on the PATH.
 
 ```csharp
 namespace EventContracts.Orders;
 
-/// <summary>
-/// Event emitted when a new order is successfully created.
-/// </summary>
 public record OrderCreated(
     Guid OrderId,
     Guid CustomerId,
     decimal TotalAmount,
     string Currency,
     DateTimeOffset CreatedAt,
-    OrderItem[] Items
-);
-
-public record OrderItem(
-    Guid ProductId,
-    int Quantity,
-    decimal UnitPrice
+    List<OrderCreatedItem> Items
 );
 ```
 
-## Type Mapping
+## Type mapping
 
-| JSON Schema | .NET Type |
-|------------|-----------|
+| JSON Schema | C# |
+|-------------|----|
+| `string` | `string` |
 | `string` (uuid) | `Guid` |
 | `string` (date-time) | `DateTimeOffset` |
-| `string` | `string` |
 | `number` | `decimal` |
 | `integer` | `int` |
 | `boolean` | `bool` |
-| `array` | `T[]` |
+| `array` | `List<T>` |
 | `object` | `record` |
 
-## TODO
+Optional properties are nullable. The project targets `net10.0`.
 
-- [ ] Implement dotnet-generator.js
-- [ ] Create Handlebars templates
-- [ ] Add nullable type handling
-- [ ] Generate XML documentation from descriptions
-- [ ] Generate MassTransit consumer scaffolding
-- [ ] Add support for C# 12 features
+Publishing that package is manual. See [NUGET_PUBLISHING.md](NUGET_PUBLISHING.md). CI does not push it.
