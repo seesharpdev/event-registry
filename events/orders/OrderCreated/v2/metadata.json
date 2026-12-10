@@ -1,0 +1,15 @@
+{
+  "owner": "orders-service",
+  "domain": "orders",
+  "eventName": "OrderCreated",
+  "version": "v2",
+  "status": "active",
+  "introducedIn": "2026-03-06",
+  "consumers": [
+    "billing-service",
+    "shipping-service",
+    "analytics-service",
+    "notification-service"
+  ],
+  "notes": "Added optional shippingAddress and customerEmail fields. Backward-compatible with v1 consumers."
+}

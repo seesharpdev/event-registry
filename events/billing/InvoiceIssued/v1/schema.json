@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InvoiceIssued",
+  "description": "Event emitted when an invoice is generated and issued to a customer.",
+  "type": "object",
+  "properties": {
+    "invoiceId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the invoice."
+    },
+    "invoiceNumber": {
+      "type": "string",
+      "pattern": "^INV-[0-9]{6}$",
+      "description": "Human-readable invoice number in format INV-XXXXXX."
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the associated order."
+    },
+    "customerId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the customer."
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the invoice was issued (ISO 8601 format)."
+    },
+    "dueDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Date when payment is due (ISO 8601 date format)."
+    },
+    "totalAmount": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total invoice amount including taxes."
+    },
+    "taxAmount": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total tax amount included in the invoice."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code."
+    },
+    "lineItems": {
+      "type": "array",
+      "description": "Individual line items on the invoice.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Description of the line item."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Quantity."
+          },
+          "unitPrice": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Price per unit."
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Total amount for this line item."
+          }
+        },
+        "required": ["description", "quantity", "unitPrice", "amount"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["invoiceId", "invoiceNumber", "orderId", "customerId", "issuedAt", "dueDate", "totalAmount", "taxAmount", "currency", "lineItems"],
+  "additionalProperties": false
+}

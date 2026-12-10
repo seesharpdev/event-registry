@@ -1,0 +1,10 @@
+{
+  "owner": "test-service",
+  "domain": "test",
+  "eventName": "InvalidTestEvent",
+  "version": "v1",
+  "status": "active",
+  "introducedIn": "2026-03-06",
+  "consumers": [],
+  "notes": "Invalid test schema for validation testing. Has multiple issues: missing description, additionalProperties not set, integer ID, generic property names, missing property descriptions."
+}

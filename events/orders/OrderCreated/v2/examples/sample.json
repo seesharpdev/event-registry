@@ -1,0 +1,22 @@
+{
+  "orderId": "f9b3d7e2-4c8a-4a1b-8d3f-9e7c2b1a5f6d",
+  "customerId": "c8b7a6d5-e4f3-2a1b-0c9d-8e7f6a5b4c3d",
+  "totalAmount": 299.97,
+  "currency": "USD",
+  "createdAt": "2026-03-06T14:30:00Z",
+  "items": [
+    {
+      "productId": "22222222-3333-4444-5555-666666666666",
+      "quantity": 3,
+      "unitPrice": 99.99
+    }
+  ],
+  "shippingAddress": {
+    "street": "123 Main Street",
+    "city": "Portland",
+    "state": "OR",
+    "postalCode": "97201",
+    "country": "US"
+  },
+  "customerEmail": "john.doe@example.com"
+}

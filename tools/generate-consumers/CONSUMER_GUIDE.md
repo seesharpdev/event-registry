@@ -1,0 +1,496 @@
+# MassTransit Consumer Generation Guide
+
+This guide explains how to generate MassTransit consumer scaffolding for services that consume domain events from the registry.
+
+## Overview
+
+The consumer generator reads event metadata to determine which services consume which events, then generates:
+- C# consumer classes implementing `IConsumer<TEvent>`
+- Project file with MassTransit and dependencies
+- Comprehensive README with setup instructions
+- Proper logging and error handling structure
+
+## Quick Start
+
+### 1. Ensure Events Have Consumer Metadata
+
+Each event's `metadata.json` should list consuming services:
+
+```json
+{
+  "owner": "orders-service",
+  "domain": "orders",
+  "eventName": "OrderCreated",
+  "version": "v1",
+  "status": "active",
+  "consumers": [
+    "billing-service",
+    "shipping-service",
+    "analytics-service"
+  ]
+}
+```
+
+### 2. Generate Consumers
+
+```bash
+# For a specific service
+node tools/generate-consumers/consumer-generator.js \
+  --output ./generated \
+  --service billing-service
+
+# For all services
+node tools/generate-consumers/consumer-generator.js \
+  --output ./generated \
+  --all-services
+```
+
+## Generated Structure
+
+```
+generated/
+├── billing-service/
+│   ├── BillingService.Consumers.csproj
+│   ├── README.md
+│   └── Consumers/
+│       ├── OrderCreatedConsumer.cs
+│       └── OrderCancelledConsumer.cs
+├── shipping-service/
+│   ├── ShippingService.Consumers.csproj
+│   ├── README.md
+│   └── Consumers/
+│       └── OrderCreatedConsumer.cs
+└── analytics-service/
+    └── ...
+```
+
+## Generated Consumer Example
+
+```csharp
+using MassTransit;
+using Microsoft.Extensions.Logging;
+using EventContracts.Orders;
+
+namespace BillingService.Consumers;
+
+/// <summary>
+/// Event emitted when a new order is successfully created.
+/// </summary>
+public class OrderCreatedConsumer : IConsumer<OrderCreated>
+{
+    private readonly ILogger<OrderCreatedConsumer> _logger;
+
+    public OrderCreatedConsumer(ILogger<OrderCreatedConsumer> logger)
+    {
+        _logger = logger;
+    }
+
+    public async Task Consume(ConsumeContext<OrderCreated> context)
+    {
+        var message = context.Message;
+        
+        _logger.LogInformation(
+            "Consuming {EventName} from {Domain} domain",
+            nameof(OrderCreated),
+            "orders"
+        );
+
+        // TODO: Implement your business logic here
+        
+        await Task.CompletedTask;
+
+        _logger.LogInformation(
+            "Successfully consumed {EventName}",
+            nameof(OrderCreated)
+        );
+    }
+}
+```
+
+## Version Handling
+
+When multiple versions of the same event exist (e.g., `OrderCreated` v1 and v2), the generator:
+- Creates **one consumer class** per event type
+- Uses the **latest version** for the consumer interface
+- Notes all versions in the README
+
+This is because MassTransit consumers should typically handle all versions of an event type gracefully.
+
+## Integration Steps
+
+### 1. Add NuGet Package Reference
+
+```bash
+cd generated/billing-service
+dotnet add package EventContracts --version 1.0.0
+```
+
+Or manually in `.csproj`:
+```xml
+<PackageReference Include="EventContracts" Version="1.0.0" />
+```
+
+### 2. Implement Business Logic
+
+Replace the `TODO` comments with your actual implementation:
+
+```csharp
+public async Task Consume(ConsumeContext<OrderCreated> context)
+{
+    var message = context.Message;
+    
+    _logger.LogInformation("Processing order {OrderId}", message.OrderId);
+    
+    // Your business logic
+    await _billingService.CreateInvoiceAsync(
+        message.OrderId,
+        message.CustomerId,
+        message.TotalAmount,
+        message.Currency
+    );
+    
+    _logger.LogInformation("Invoice created for order {OrderId}", message.OrderId);
+}
+```
+
+### 3. Register Consumers with MassTransit
+
+#### ASP.NET Core (Program.cs)
+
+```csharp
+using MassTransit;
+using BillingService.Consumers;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Add MassTransit
+builder.Services.AddMassTransit(x =>
+{
+    // Register consumers
+    x.AddConsumer<OrderCreatedConsumer>();
+    x.AddConsumer<OrderCancelledConsumer>();
+
+    // Configure RabbitMQ
+    x.UsingRabbitMq((context, cfg) =>
+    {
+        cfg.Host(builder.Configuration["RabbitMQ:Host"], h =>
+        {
+            h.Username(builder.Configuration["RabbitMQ:Username"]);
+            h.Password(builder.Configuration["RabbitMQ:Password"]);
+        });
+
+        cfg.ConfigureEndpoints(context);
+    });
+});
+
+var app = builder.Build();
+app.Run();
+```
+
+#### Console Application
+
+```csharp
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+var host = Host.CreateDefaultBuilder(args)
+    .ConfigureServices((context, services) =>
+    {
+        services.AddMassTransit(x =>
+        {
+            x.AddConsumer<OrderCreatedConsumer>();
+            
+            x.UsingRabbitMq((context, cfg) =>
+            {
+                cfg.Host("rabbitmq://localhost");
+                cfg.ConfigureEndpoints(context);
+            });
+        });
+    })
+    .Build();
+
+await host.RunAsync();
+```
+
+### 4. Configuration
+
+**appsettings.json:**
+```json
+{
+  "RabbitMQ": {
+    "Host": "amqps://b-xxxxx.mq.us-east-1.amazonaws.com:5671",
+    "Username": "your-username",
+    "Password": "your-password",
+    "VirtualHost": "/"
+  },
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "MassTransit": "Information"
+    }
+  }
+}
+```
+
+**Environment Variables (Production):**
+```bash
+export RabbitMQ__Host="amqps://b-xxxxx.mq.us-east-1.amazonaws.com:5671"
+export RabbitMQ__Username="prod-user"
+export RabbitMQ__Password="secure-password"
+```
+
+## Advanced Configuration
+
+### Custom Queue Names
+
+```csharp
+x.UsingRabbitMq((context, cfg) =>
+{
+    cfg.Host("rabbitmq://localhost");
+    
+    cfg.ReceiveEndpoint("billing-service-order-created", e =>
+    {
+        e.ConfigureConsumer<OrderCreatedConsumer>(context);
+    });
+});
+```
+
+### Retry Policy
+
+```csharp
+cfg.ReceiveEndpoint("billing-service-orders", e =>
+{
+    e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
+    e.ConfigureConsumer<OrderCreatedConsumer>(context);
+});
+```
+
+### Circuit Breaker
+
+```csharp
+cfg.ReceiveEndpoint("billing-service-orders", e =>
+{
+    e.UseCircuitBreaker(cb =>
+    {
+        cb.TrackingPeriod = TimeSpan.FromMinutes(1);
+        cb.TripThreshold = 15;
+        cb.ActiveThreshold = 10;
+        cb.ResetInterval = TimeSpan.FromMinutes(5);
+    });
+    
+    e.ConfigureConsumer<OrderCreatedConsumer>(context);
+});
+```
+
+### Dead Letter Queue
+
+```csharp
+cfg.ReceiveEndpoint("billing-service-orders", e =>
+{
+    e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
+    
+    e.BindDeadLetterQueue("billing-service-orders-error");
+    
+    e.ConfigureConsumer<OrderCreatedConsumer>(context);
+});
+```
+
+## Testing
+
+### Unit Testing
+
+```csharp
+using Xunit;
+using Moq;
+using MassTransit;
+using Microsoft.Extensions.Logging;
+
+public class OrderCreatedConsumerTests
+{
+    [Fact]
+    public async Task Consume_ValidMessage_ProcessesSuccessfully()
+    {
+        // Arrange
+        var logger = new Mock<ILogger<OrderCreatedConsumer>>();
+        var billingService = new Mock<IBillingService>();
+        
+        var consumer = new OrderCreatedConsumer(logger.Object, billingService.Object);
+        
+        var message = new OrderCreated(
+            OrderId: Guid.NewGuid(),
+            CustomerId: Guid.NewGuid(),
+            TotalAmount: 100.00m,
+            Currency: "USD",
+            CreatedAt: DateTimeOffset.UtcNow,
+            Items: new List<OrderCreatedItem>()
+        );
+        
+        var context = Mock.Of<ConsumeContext<OrderCreated>>(
+            x => x.Message == message
+        );
+        
+        // Act
+        await consumer.Consume(context);
+        
+        // Assert
+        billingService.Verify(
+            x => x.CreateInvoiceAsync(
+                message.OrderId,
+                It.IsAny<decimal>()
+            ),
+            Times.Once
+        );
+    }
+}
+```
+
+### Integration Testing with Test Harness
+
+```csharp
+using MassTransit.Testing;
+using Xunit;
+
+public class OrderCreatedConsumerIntegrationTests
+{
+    [Fact]
+    public async Task Consumer_ProcessesMessage()
+    {
+        await using var provider = new ServiceCollection()
+            .AddMassTransitTestHarness(x =>
+            {
+                x.AddConsumer<OrderCreatedConsumer>();
+            })
+            .BuildServiceProvider(true);
+
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        var message = new OrderCreated(/* ... */);
+        await harness.Bus.Publish(message);
+
+        Assert.True(await harness.Consumed.Any<OrderCreated>());
+        
+        var consumerHarness = harness.GetConsumerHarness<OrderCreatedConsumer>();
+        Assert.True(await consumerHarness.Consumed.Any<OrderCreated>());
+    }
+}
+```
+
+## Troubleshooting
+
+### Consumer Not Receiving Messages
+
+1. **Check queue binding:**
+   ```bash
+   # View queues on Amazon MQ console
+   # Or use rabbitmqadmin
+   rabbitmqadmin list queues name messages
+   ```
+
+2. **Verify exchange routing:**
+   ```bash
+   rabbitmqadmin list bindings
+   ```
+
+3. **Enable MassTransit diagnostic logging:**
+   ```json
+   {
+     "Logging": {
+       "LogLevel": {
+         "MassTransit": "Debug"
+       }
+     }
+   }
+   ```
+
+### Connection Issues
+
+1. **Test connectivity:**
+   ```bash
+   telnet b-xxxxx.mq.us-east-1.amazonaws.com 5671
+   ```
+
+2. **Check credentials:**
+   - Verify username/password in AWS Console
+   - Ensure IAM policies allow AmazonMQ access
+
+3. **SSL/TLS issues:**
+   ```csharp
+   cfg.Host("amqps://host:5671", h =>
+   {
+       h.Username("user");
+       h.Password("pass");
+       h.UseSsl(s =>
+       {
+           s.Protocol = System.Security.Authentication.SslProtocols.Tls12;
+       });
+   });
+   ```
+
+### Message Serialization Errors
+
+Ensure `EventContracts` package versions match between producer and consumer:
+
+```bash
+dotnet list package | grep EventContracts
+```
+
+## CI/CD Integration
+
+### GitHub Actions
+
+```yaml
+name: Generate and Deploy Consumers
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service name'
+        required: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: |
+          cd tools
+          npm install
+      
+      - name: Generate consumers
+        run: |
+          node tools/generate-consumers/consumer-generator.js \
+            --output ./generated \
+            --service ${{ github.event.inputs.service }}
+      
+      - name: Upload artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: consumers
+          path: generated/${{ github.event.inputs.service }}
+```
+
+## Best Practices
+
+1. **One Consumer Per Event Type** - Don't create multiple consumers for the same event in one service
+2. **Idempotency** - Consumers should be idempotent (safe to process same message multiple times)
+3. **Error Handling** - Always log errors and let MassTransit handle retries
+4. **Keep It Simple** - Consumers should orchestrate, not implement complex logic
+5. **Test Thoroughly** - Unit test business logic, integration test with test harness
+6. **Monitor** - Use MassTransit's built-in metrics and health checks
+7. **Version Compatibility** - Ensure consumers can handle old event versions gracefully
+
+## Related Documentation
+
+- [Main README](../../README.md)
+- [MassTransit Documentation](https://masstransit.io/)
+- [Amazon MQ for RabbitMQ](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/working-with-rabbitmq.html)

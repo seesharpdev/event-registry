@@ -1,0 +1,31 @@
+{{#if enums}}
+{{#each enums}}
+{{> enum this}}
+
+{{/each}}
+{{/if}}
+{{#if nestedClasses}}
+{{#each nestedClasses}}
+{{> siblingClass this}}
+
+{{/each}}
+{{/if}}
+{{#if description}}
+/// <summary>
+/// {{description}}
+/// </summary>
+{{else}}
+/// <summary>
+/// {{className}}
+/// </summary>
+{{/if}}
+{{#if properties}}
+{{#each properties}}
+/// <param name="{{name}}">{{description}}</param>
+{{/each}}
+{{/if}}
+public record {{className}}(
+{{#each properties}}
+    {{{type}}} {{name}}{{#unless @last}},{{/unless}}
+{{/each}}
+);

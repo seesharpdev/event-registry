@@ -1,0 +1,14 @@
+{
+  "owner": "billing-service",
+  "domain": "billing",
+  "eventName": "InvoiceIssued",
+  "version": "v1",
+  "status": "active",
+  "introducedIn": "2026-03-06",
+  "consumers": [
+    "notification-service",
+    "accounting-service",
+    "analytics-service"
+  ],
+  "notes": "Initial version. Emitted when invoice is generated after order creation."
+}

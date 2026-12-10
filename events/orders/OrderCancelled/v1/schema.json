@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCancelled",
+  "description": "Event emitted when an existing order is cancelled by the customer or system.",
+  "type": "object",
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the cancelled order."
+    },
+    "customerId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the customer who owns the order."
+    },
+    "cancelledAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the order was cancelled (ISO 8601 format)."
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["customer_request", "payment_failed", "fraud_detected", "out_of_stock", "other"],
+      "description": "Reason for order cancellation."
+    },
+    "cancelledBy": {
+      "type": "string",
+      "enum": ["customer", "system", "admin"],
+      "description": "Who initiated the cancellation."
+    },
+    "refundAmount": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Amount to be refunded to the customer."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code for the refund amount."
+    },
+    "notes": {
+      "type": "string",
+      "description": "Optional additional notes about the cancellation."
+    }
+  },
+  "required": ["orderId", "customerId", "cancelledAt", "reason", "cancelledBy", "refundAmount", "currency"],
+  "additionalProperties": false
+}

@@ -1,0 +1,10 @@
+{
+  "orderId": "b5c4d3e2-1a9b-4f8e-9c7d-6a5b4c3d2e1f",
+  "customerId": "a9b8c7d6-e5f4-3210-ba98-76543210fedc",
+  "cancelledAt": "2026-03-06T16:45:00Z",
+  "reason": "customer_request",
+  "cancelledBy": "customer",
+  "refundAmount": 149.99,
+  "currency": "EUR",
+  "notes": "Customer changed their mind within return policy period."
+}

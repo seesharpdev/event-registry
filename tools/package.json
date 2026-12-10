@@ -1,0 +1,27 @@
+{
+  "name": "event-registry-tools",
+  "version": "1.0.0",
+  "description": "Validation and code generation tools for the event registry",
+  "scripts": {
+    "validate": "node validate-schema.js --all",
+    "validate-naming": "node validate-schema.js --check-naming",
+    "validate-examples": "node validate-schema.js --validate-examples",
+    "compatibility": "node check-compatibility.js --all",
+    "compatibility-changed": "node check-compatibility.js --changed-only",
+    "generate": "node generate-contracts/dotnet-generator.js --output ../generated",
+    "generate-consumers": "node generate-consumers/consumer-generator.js --output ../generated",
+    "generate-consumers-all": "node generate-consumers/consumer-generator.js --output ../generated --all-services",
+    "publish-nuget": "node publish-nuget.js --output ../generated",
+    "publish-nuget-dry-run": "node publish-nuget.js --output ../generated --dry-run",
+    "test": "jest"
+  },
+  "dependencies": {
+    "ajv": "^8.12.0",
+    "ajv-formats": "^2.1.1",
+    "json-schema-diff": "^1.0.0",
+    "handlebars": "^4.7.8"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  }
+}

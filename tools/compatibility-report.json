@@ -1,0 +1,61 @@
+{
+  "timestamp": "2026-03-06T16:30:26.970Z",
+  "baseBranch": "master",
+  "totalSchemas": 6,
+  "summary": {
+    "new": 1,
+    "unchanged": 5,
+    "compatible": 0,
+    "incompatible": 0
+  },
+  "details": [
+    {
+      "schema": "events\\billing\\InvoiceIssued\\v1\\schema.json",
+      "compatible": true,
+      "reason": "unchanged",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    },
+    {
+      "schema": "events\\orders\\OrderCancelled\\v1\\schema.json",
+      "compatible": true,
+      "reason": "unchanged",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    },
+    {
+      "schema": "events\\orders\\OrderCreated\\v1\\schema.json",
+      "compatible": true,
+      "reason": "unchanged",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    },
+    {
+      "schema": "events\\orders\\OrderCreated\\v2\\schema.json",
+      "compatible": true,
+      "reason": "unchanged",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    },
+    {
+      "schema": "events\\shipping\\ShipmentDispatched\\v1\\schema.json",
+      "compatible": true,
+      "reason": "unchanged",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    },
+    {
+      "schema": "events\\test\\InvalidTestEvent\\v1\\schema.json",
+      "compatible": true,
+      "reason": "new",
+      "breakingChanges": [],
+      "nonBreakingChanges": [],
+      "warnings": []
+    }
+  ]
+}

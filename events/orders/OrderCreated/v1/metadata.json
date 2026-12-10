@@ -1,0 +1,14 @@
+{
+  "owner": "orders-service",
+  "domain": "orders",
+  "eventName": "OrderCreated",
+  "version": "v1",
+  "status": "active",
+  "introducedIn": "2026-03-05",
+  "consumers": [
+    "billing-service",
+    "shipping-service",
+    "analytics-service"
+  ],
+  "notes": "Initial version of the event. Additive changes only."
+}

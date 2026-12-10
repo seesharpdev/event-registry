@@ -1,0 +1,41 @@
+using MassTransit;
+using Microsoft.Extensions.Logging;
+using {{{eventNamespace}}};
+
+namespace {{namespace}};
+
+/// <summary>
+/// {{description}}
+/// </summary>
+public class {{className}} : IConsumer<{{eventName}}>
+{
+    private readonly ILogger<{{className}}> _logger;
+
+    public {{className}}(ILogger<{{className}}> logger)
+    {
+        _logger = logger;
+    }
+
+    public async Task Consume(ConsumeContext<{{eventName}}> context)
+    {
+        var message = context.Message;
+        
+        _logger.LogInformation(
+            "Consuming {EventName} from {Domain} domain",
+            nameof({{eventName}}),
+            "{{domain}}"
+        );
+
+        // TODO: Implement your business logic here
+        // Example: Access message properties
+        // _logger.LogInformation("Processing event with data: {@Message}", message);
+
+        // Simulate async work
+        await Task.CompletedTask;
+
+        _logger.LogInformation(
+            "Successfully consumed {EventName}",
+            nameof({{eventName}})
+        );
+    }
+}

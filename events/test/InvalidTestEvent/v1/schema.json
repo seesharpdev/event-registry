@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InvalidTestEvent",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer"
+    },
+    "data": {
+      "type": "string"
+    },
+    "amount": {
+      "type": "number"
+    }
+  },
+  "required": ["id", "data"]
+}

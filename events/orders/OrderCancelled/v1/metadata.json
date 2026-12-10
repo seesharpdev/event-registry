@@ -1,0 +1,14 @@
+{
+  "owner": "orders-service",
+  "domain": "orders",
+  "eventName": "OrderCancelled",
+  "version": "v1",
+  "status": "active",
+  "introducedIn": "2026-03-06",
+  "consumers": [
+    "billing-service",
+    "inventory-service",
+    "analytics-service"
+  ],
+  "notes": "Initial version. Captures order cancellations with reason and refund information."
+}

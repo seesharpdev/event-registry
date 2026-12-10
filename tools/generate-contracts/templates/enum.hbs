@@ -1,0 +1,12 @@
+{{#if description}}
+/// <summary>
+/// {{description}}
+/// </summary>
+{{/if}}
+public enum {{enumName}}
+{
+    None = 0,
+{{#each members}}
+    {{name}}{{#unless @last}},{{/unless}}
+{{/each}}
+}

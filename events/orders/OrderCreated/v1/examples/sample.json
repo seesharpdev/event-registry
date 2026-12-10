@@ -1,0 +1,19 @@
+{
+  "orderId": "d8a4c3f2-9b8e-4f4a-9c2b-1c2f3a4b5c6d",
+  "customerId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "totalAmount": 149.99,
+  "currency": "EUR",
+  "createdAt": "2026-03-05T22:15:30Z",
+  "items": [
+    {
+      "productId": "11111111-2222-3333-4444-555555555555",
+      "quantity": 2,
+      "unitPrice": 49.99
+    },
+    {
+      "productId": "66666666-7777-8888-9999-000000000000",
+      "quantity": 1,
+      "unitPrice": 50.01
+    }
+  ]
+}

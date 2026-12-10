@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCreated",
+  "description": "Event emitted when a new order is successfully created.",
+  "type": "object",
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the order."
+    },
+    "customerId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the customer."
+    },
+    "totalAmount": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total monetary value of the order."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code (e.g., USD, EUR, GBP)."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the order was created (ISO 8601 format)."
+    },
+    "items": {
+      "type": "array",
+      "description": "List of items included in the order.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier of the product."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of units ordered."
+          },
+          "unitPrice": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Price per unit in the specified currency."
+          }
+        },
+        "required": ["productId", "quantity", "unitPrice"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["orderId", "customerId", "totalAmount", "currency", "createdAt", "items"],
+  "additionalProperties": false
+}

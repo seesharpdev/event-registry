@@ -1,0 +1,14 @@
+{
+  "owner": "shipping-service",
+  "domain": "shipping",
+  "eventName": "ShipmentDispatched",
+  "version": "v1",
+  "status": "active",
+  "introducedIn": "2026-03-06",
+  "consumers": [
+    "notification-service",
+    "orders-service",
+    "analytics-service"
+  ],
+  "notes": "Initial version. Emitted when shipment leaves warehouse with tracking information."
+}

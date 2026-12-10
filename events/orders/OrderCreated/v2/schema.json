@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCreated",
+  "description": "Event emitted when a new order is successfully created. Version 2 adds optional shipping address and customer contact details.",
+  "type": "object",
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the order."
+    },
+    "customerId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the customer."
+    },
+    "totalAmount": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total monetary value of the order."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code (e.g., USD, EUR, GBP)."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the order was created (ISO 8601 format)."
+    },
+    "items": {
+      "type": "array",
+      "description": "List of items included in the order.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier of the product."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of units ordered."
+          },
+          "unitPrice": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Price per unit in the specified currency."
+          }
+        },
+        "required": ["productId", "quantity", "unitPrice"],
+        "additionalProperties": false
+      }
+    },
+    "shippingAddress": {
+      "type": "object",
+      "description": "Delivery address for the order (optional for digital products).",
+      "properties": {
+        "street": {
+          "type": "string",
+          "description": "Street address."
+        },
+        "city": {
+          "type": "string",
+          "description": "City name."
+        },
+        "state": {
+          "type": "string",
+          "description": "State or province."
+        },
+        "postalCode": {
+          "type": "string",
+          "description": "Postal or ZIP code."
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166-1 alpha-2 country code (e.g., US, DE)."
+        }
+      },
+      "required": ["street", "city", "postalCode", "country"],
+      "additionalProperties": false
+    },
+    "customerEmail": {
+      "type": "string",
+      "format": "email",
+      "description": "Customer email address for order notifications."
+    }
+  },
+  "required": ["orderId", "customerId", "totalAmount", "currency", "createdAt", "items"],
+  "additionalProperties": false
+}

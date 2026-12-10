@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ShipmentDispatched",
+  "description": "Event emitted when a shipment leaves the warehouse and is dispatched for delivery.",
+  "type": "object",
+  "properties": {
+    "shipmentId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the shipment."
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the associated order."
+    },
+    "customerId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of the customer."
+    },
+    "dispatchedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the shipment was dispatched (ISO 8601 format)."
+    },
+    "estimatedDeliveryDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Estimated delivery date (ISO 8601 date format)."
+    },
+    "carrier": {
+      "type": "string",
+      "description": "Name of the shipping carrier (e.g., DHL, FedEx, UPS)."
+    },
+    "trackingNumber": {
+      "type": "string",
+      "description": "Tracking number provided by the carrier."
+    },
+    "shippingAddress": {
+      "type": "object",
+      "description": "Destination address for the shipment.",
+      "properties": {
+        "street": {
+          "type": "string",
+          "description": "Street address."
+        },
+        "city": {
+          "type": "string",
+          "description": "City name."
+        },
+        "state": {
+          "type": "string",
+          "description": "State or province."
+        },
+        "postalCode": {
+          "type": "string",
+          "description": "Postal or ZIP code."
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "ISO 3166-1 alpha-2 country code."
+        }
+      },
+      "required": ["street", "city", "postalCode", "country"],
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "description": "Items included in this shipment.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier of the product."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of units shipped."
+          }
+        },
+        "required": ["productId", "quantity"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["shipmentId", "orderId", "customerId", "dispatchedAt", "estimatedDeliveryDate", "carrier", "trackingNumber", "shippingAddress", "items"],
+  "additionalProperties": false
+}

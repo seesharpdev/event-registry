@@ -1,0 +1,70 @@
+# Schema Validation Pipeline
+
+name: Schema Validation
+
+on:
+  pull_request:
+    paths:
+      - 'events/**/*.json'
+      - 'tools/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'events/**/*.json'
+
+jobs:
+  validate-schemas:
+    name: Validate JSON Schemas
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: |
+          cd tools
+          npm install
+      
+      - name: Validate all schemas
+        run: |
+          node tools/validate-schema.js --all
+      
+      - name: Check naming conventions
+        run: |
+          node tools/validate-schema.js --check-naming
+      
+      - name: Validate examples against schemas
+        run: |
+          node tools/validate-schema.js --validate-examples
+      
+      - name: Check required files
+        run: |
+          # Ensure each event version has schema.json, metadata.json, and examples/
+          find events -type d -name "v*" | while read version_dir; do
+            if [ ! -f "$version_dir/schema.json" ]; then
+              echo "ERROR: Missing schema.json in $version_dir"
+              exit 1
+            fi
+            if [ ! -f "$version_dir/metadata.json" ]; then
+              echo "ERROR: Missing metadata.json in $version_dir"
+              exit 1
+            fi
+            if [ ! -d "$version_dir/examples" ]; then
+              echo "ERROR: Missing examples/ directory in $version_dir"
+              exit 1
+            fi
+          done
+      
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-report
+          path: tools/validation-report.json

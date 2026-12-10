@@ -1,0 +1,187 @@
+# {{serviceName}} - Event Consumers
+
+MassTransit consumer scaffolding for consuming domain events.
+
+## Generated Consumers
+
+This project contains {{events.length}} consumer(s):
+
+{{#each events}}
+- **{{eventName}}Consumer** - Consumes `{{eventName}}` events from the `{{domain}}` domain{{versionsText}}
+{{/each}}
+
+## Setup
+
+### 1. Install Dependencies
+
+```bash
+dotnet restore
+```
+
+### 2. Implement Business Logic
+
+Each consumer has a `TODO` comment where you should implement your business logic:
+
+```csharp
+public async Task Consume(ConsumeContext<OrderCreated> context)
+{
+    var message = context.Message;
+    
+    // TODO: Implement your business logic here
+    // Example:
+    // await _billingService.CreateInvoiceAsync(message.OrderId, message.TotalAmount);
+}
+```
+
+### 3. Register Consumers with MassTransit
+
+In your service's startup configuration:
+
+```csharp
+services.AddMassTransit(x =>
+{
+{{#each events}}
+    x.AddConsumer<{{eventName}}Consumer>();
+{{/each}}
+
+    x.UsingRabbitMq((context, cfg) =>
+    {
+        cfg.Host("rabbitmq://your-amazon-mq-broker", h =>
+        {
+            h.Username("username");
+            h.Password("password");
+        });
+
+        cfg.ConfigureEndpoints(context);
+    });
+});
+```
+
+### 4. Configuration
+
+Add to `appsettings.json`:
+
+```json
+{
+  "RabbitMQ": {
+    "Host": "your-amazon-mq-broker-url",
+    "Username": "your-username",
+    "Password": "your-password",
+    "VirtualHost": "/"
+  }
+}
+```
+
+## Event Contracts
+
+This project references the `{{contractsPackageId}}` NuGet package which contains strongly-typed event contracts.
+
+Update the package version in the `.csproj` file to get the latest events:
+
+```xml
+<PackageReference Include="{{contractsPackageId}}" Version="1.0.0" />
+```
+
+## Testing
+
+### Unit Tests
+
+Create unit tests for your consumers:
+
+```csharp
+[Fact]
+public async Task Consume_OrderCreated_ProcessesSuccessfully()
+{
+    // Arrange
+    var logger = Mock.Of<ILogger<OrderCreatedConsumer>>();
+    var consumer = new OrderCreatedConsumer(logger);
+    
+    var message = new OrderCreated(
+        OrderId: Guid.NewGuid(),
+        CustomerId: Guid.NewGuid(),
+        TotalAmount: 100.00m,
+        Currency: "USD",
+        CreatedAt: DateTimeOffset.UtcNow,
+        Items: new List<OrderCreatedItem>()
+    );
+    
+    var context = Mock.Of<ConsumeContext<OrderCreated>>(
+        x => x.Message == message
+    );
+    
+    // Act
+    await consumer.Consume(context);
+    
+    // Assert
+    // Verify your business logic
+}
+```
+
+### Integration Tests
+
+Use MassTransit's test harness:
+
+```csharp
+[Fact]
+public async Task Consumer_HandlesEvent()
+{
+    var harness = new InMemoryTestHarness();
+    var consumerHarness = harness.Consumer<OrderCreatedConsumer>();
+
+    await harness.Start();
+
+    try
+    {
+        await harness.InputQueueSendEndpoint.Send(new OrderCreated(...));
+
+        Assert.True(await harness.Consumed.Any<OrderCreated>());
+        Assert.True(await consumerHarness.Consumed.Any<OrderCreated>());
+    }
+    finally
+    {
+        await harness.Stop();
+    }
+}
+```
+
+## Error Handling
+
+Consumers should handle exceptions appropriately:
+
+```csharp
+public async Task Consume(ConsumeContext<OrderCreated> context)
+{
+    try
+    {
+        var message = context.Message;
+        
+        // Your business logic
+        await ProcessOrderAsync(message);
+        
+        _logger.LogInformation("Successfully processed OrderCreated");
+    }
+    catch (Exception ex)
+    {
+        _logger.LogError(ex, "Error processing OrderCreated");
+        throw; // MassTransit will handle retry logic
+    }
+}
+```
+
+## Retry Configuration
+
+Configure retry policies in your MassTransit setup:
+
+```csharp
+cfg.ReceiveEndpoint("order-created-queue", e =>
+{
+    e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
+    e.ConfigureConsumer<OrderCreatedConsumer>(context);
+});
+```
+
+## Related Documentation
+
+- [Event Registry](../../README.md)
+- [MassTransit Documentation](https://masstransit.io/)
+- [Amazon MQ for RabbitMQ](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/working-with-rabbitmq.html)

@@ -1,0 +1,31 @@
+{
+  "invoiceId": "e1f2a3b4-c5d6-7890-abcd-ef1234567890",
+  "invoiceNumber": "INV-000123",
+  "orderId": "d8a4c3f2-9b8e-4f4a-9c2b-1c2f3a4b5c6d",
+  "customerId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "issuedAt": "2026-03-06T10:00:00Z",
+  "dueDate": "2026-04-05",
+  "totalAmount": 179.99,
+  "taxAmount": 30.00,
+  "currency": "EUR",
+  "lineItems": [
+    {
+      "description": "Product A",
+      "quantity": 2,
+      "unitPrice": 49.99,
+      "amount": 99.98
+    },
+    {
+      "description": "Product B",
+      "quantity": 1,
+      "unitPrice": 50.01,
+      "amount": 50.01
+    },
+    {
+      "description": "Tax (20%)",
+      "quantity": 1,
+      "unitPrice": 30.00,
+      "amount": 30.00
+    }
+  ]
+}

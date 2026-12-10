@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    
+    <!-- Package metadata -->
+    <PackageId>{{packageId}}</PackageId>
+    <Version>{{version}}</Version>
+    <Authors>{{authors}}</Authors>
+    <Company>{{company}}</Company>
+    <Product>Event Registry Contracts</Product>
+    <Description>Domain event contracts generated from the central event registry. Provides strongly-typed C# records for use with MassTransit and Amazon MQ.</Description>
+    <Copyright>Copyright © {{company}} {{year}}</Copyright>
+    
+    <!-- Package links and metadata -->
+    <PackageProjectUrl>{{repositoryUrl}}</PackageProjectUrl>
+    <RepositoryUrl>{{repositoryUrl}}</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>events;domain-events;contracts;masstransit;rabbitmq;amazonmq;messaging</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    
+    <!-- Build configuration -->
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

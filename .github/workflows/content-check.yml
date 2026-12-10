@@ -1,0 +1,39 @@
+# How to set the secret: conventions/governance.md, section "Content Check".
+name: Content check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  check-terms:
+    name: Check tracked files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Search tracked files
+        env:
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+        run: |
+          if [ -z "$FORBIDDEN_TERMS" ]; then
+            echo "Term list is not configured. Skipping."
+            exit 0
+          fi
+          hits="${RUNNER_TEMP}/term-hits.txt"
+          set +e
+          git grep -n -I -i -E "$FORBIDDEN_TERMS" > "$hits"
+          status=$?
+          set -e
+          if [ "$status" -eq 1 ]; then
+            exit 0
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "Search failed."
+            exit "$status"
+          fi
+          cut -d: -f1,2 "$hits"
+          exit 1
