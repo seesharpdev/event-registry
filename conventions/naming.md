@@ -102,8 +102,8 @@ events/orders/OrderCreated/v1.0/
 
 ## .NET Generated Contracts
 - **Format**: PascalCase matching event name
-- **Namespace**: `EventContracts.{Domain}`
-- **Example**: `EventContracts.Orders.OrderCreated`
+- **Namespace**: `EventContracts.{Domain}.V{version}`
+- **Example**: `EventContracts.Orders.V1.OrderCreated` and `EventContracts.Orders.V2.OrderCreated`
 
 ## Queue and Exchange Names
 

@@ -32,6 +32,11 @@ jobs:
           cd tools
           npm install
       
+      - name: Test contract output paths
+        run: |
+          cd tools
+          npm test
+
       - name: Validate all schemas
         run: |
           node tools/validate-schema.js --all

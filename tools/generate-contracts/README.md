@@ -65,13 +65,14 @@ There is no `--domain` flag. Omit `--event` to generate every production schema.
 ├── EventContracts.csproj
 ├── README.md
 └── {Domain}/
-    └── {EventName}.cs
+    └── {Version}/
+        └── {EventName}.cs
 ```
 
-Namespaces follow the domain: `EventContracts.Orders`, `EventContracts.Billing`, `EventContracts.Shipping`. The generator builds the project when `dotnet` is on the PATH.
+Each schema version gets its own namespace and file, so `OrderCreated` v1 and v2 do not overwrite each other: `EventContracts.Orders.V1` and `EventContracts.Orders.V2`. The generator builds the project when `dotnet` is on the PATH.
 
 ```csharp
-namespace EventContracts.Orders;
+namespace EventContracts.Orders.V1;
 
 public record OrderCreated(
     Guid OrderId,

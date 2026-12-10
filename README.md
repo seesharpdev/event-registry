@@ -60,7 +60,7 @@ Versions are folders (`v1`, `v2`). Additive changes stay in the same version. Br
 
 ## Generate contracts
 
-The generator reads every production schema and writes a `net10.0` project. The default namespace and package id are `EventContracts` (for example `EventContracts.Orders`). The project file is `{output}/EventContracts/EventContracts.csproj`.
+The generator reads every production schema and writes a `net10.0` project. The default namespace and package id are `EventContracts`. Each schema version is its own namespace (for example `EventContracts.Orders.V1` and `EventContracts.Orders.V2`). The project file is `{output}/EventContracts/EventContracts.csproj`.
 
 ```bash
 node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet

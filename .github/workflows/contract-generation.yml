@@ -6,11 +6,15 @@ on:
   pull_request:
     paths:
       - 'events/**/*.json'
+      - 'tools/generate-contracts/**'
+      - '.github/workflows/**'
   push:
     branches:
       - main
     paths:
       - 'events/**/*.json'
+      - 'tools/generate-contracts/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 jobs:

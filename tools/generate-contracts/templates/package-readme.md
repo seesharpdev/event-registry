@@ -9,8 +9,8 @@ This package contains domain event definitions for a message-driven system using
 ## Usage
 
 ```csharp
-using EventContracts.Orders;
-using EventContracts.Billing;
+using EventContracts.Orders.V1;
+using EventContracts.Billing.V1;
 
 // Use the strongly-typed event contracts
 var orderCreated = new OrderCreated(

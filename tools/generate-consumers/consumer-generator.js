@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
 const { DEFAULT_NAMESPACE } = require('../generate-contracts/defaults');
+const { toCSharpNamespace } = require('../generate-contracts/type-mapper');
 const { eventsDirectory } = require('../validate-schema-helpers');
 
 /**
@@ -193,11 +194,13 @@ function toNamespace(serviceName, customNamespace) {
 }
 
 /**
- * Get event namespace
+ * Namespace of the contract type for this schema version.
+ * @param {string} domain
+ * @param {string} version
+ * @returns {string}
  */
-function getEventNamespace(domain) {
-  const domainPascal = domain.charAt(0).toUpperCase() + domain.slice(1);
-  return `${DEFAULT_NAMESPACE}.${domainPascal}`;
+function getEventNamespace(domain, version) {
+  return toCSharpNamespace(domain, DEFAULT_NAMESPACE, version);
 }
 
 /**
@@ -221,7 +224,7 @@ function initializeTemplates() {
  * Generate consumer class
  */
 function generateConsumer(event, namespace, templates) {
-  const eventNamespace = getEventNamespace(event.domain);
+  const eventNamespace = getEventNamespace(event.domain, event.version);
   const className = `${event.eventName}Consumer`;
 
   const data = {

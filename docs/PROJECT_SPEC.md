@@ -129,7 +129,7 @@ Without a central registry, an event-driven architecture is hard to scale reliab
 **Preconditions**: Event exists in registry, service scaffolded
 **Steps**:
 1. Reference generated contracts NuGet package
-2. Import event type: `using EventContracts.Orders;`
+2. Import event type: `using EventContracts.Orders.V1;`
 3. Create consumer class implementing `IConsumer<OrderCreated>`
 4. Register consumer in MassTransit configuration
 5. CDK reads metadata.json, adds service to consumers list
@@ -226,7 +226,7 @@ Without a central registry, an event-driven architecture is hard to scale reliab
 
 ### Generated .NET Contract
 ```csharp
-namespace EventContracts.Orders;
+namespace EventContracts.Orders.V1;
 
 /// <summary>
 /// Event emitted when a new order is successfully created.
