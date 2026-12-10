@@ -1,6 +1,6 @@
 # NuGet Publishing Guide
 
-This guide explains how to publish the generated `EventContracts` contracts package to NuGet feeds.
+This guide explains how to publish the generated `EventContracts` contracts package yourself. Publishing is manual. CI packs the project as a build check but never pushes it to NuGet, GitHub Packages, or Azure Artifacts.
 
 ## Quick Start
 
@@ -14,12 +14,12 @@ node tools/generate-contracts/dotnet-generator.js --output ./generated
 
 ```bash
 # Dry run (test packaging)
-node tools/publish-nuget.js --output ./generated --version 1.2.0 --dry-run
+node tools/publish-nuget.js --output ./generated --version 2.0.0 --dry-run
 
 # Publish to nuget.org
 node tools/publish-nuget.js \
   --output ./generated \
-  --version 1.2.0 \
+  --version 2.0.0 \
   --api-key <your-api-key>
 ```
 
@@ -36,12 +36,12 @@ node tools/publish-nuget.js \
 ```bash
 node tools/publish-nuget.js \
   --output ./generated \
-  --version 1.2.0 \
+  --version 2.0.0 \
   --api-key <nuget-api-key>
 
 # Or set environment variable
 export NUGET_API_KEY=<your-key>
-node tools/publish-nuget.js --output ./generated --version 1.2.0
+node tools/publish-nuget.js --output ./generated --version 2.0.0
 ```
 
 ### Azure Artifacts (Private)
@@ -55,7 +55,7 @@ node tools/publish-nuget.js --output ./generated --version 1.2.0
 ```bash
 node tools/publish-nuget.js \
   --output ./generated \
-  --version 1.2.0 \
+  --version 2.0.0 \
   --feed https://pkgs.dev.azure.com/myorg/myproject/_packaging/myfeed/nuget/v3/index.json \
   --api-key <pat>
 ```
@@ -70,7 +70,7 @@ node tools/publish-nuget.js \
 ```bash
 node tools/publish-nuget.js \
   --output ./generated \
-  --version 1.2.0 \
+  --version 2.0.0 \
   --feed https://nuget.pkg.github.com/myorg/index.json \
   --api-key <github-token>
 ```
@@ -93,122 +93,25 @@ Follow semantic versioning (MAJOR.MINOR.PATCH):
 
 ### Version Examples
 
+The generator's package version is `2.0.0` (`DEFAULT_PACKAGE_VERSION` in `defaults.js`).
+
 ```bash
-# Initial release
-node tools/publish-nuget.js --output ./generated --version 1.0.0 --api-key $KEY
+# Current package
+node tools/publish-nuget.js --output ./generated --version 2.0.0 --api-key $KEY
 
 # Add new event (OrderShipped)
-node tools/publish-nuget.js --output ./generated --version 1.1.0 --api-key $KEY
+node tools/publish-nuget.js --output ./generated --version 2.1.0 --api-key $KEY
 
 # Fix documentation
-node tools/publish-nuget.js --output ./generated --version 1.1.1 --api-key $KEY
+node tools/publish-nuget.js --output ./generated --version 2.1.1 --api-key $KEY
 
-# Breaking change (OrderCreated v2)
-node tools/publish-nuget.js --output ./generated --version 2.0.0 --api-key $KEY
+# Breaking change
+node tools/publish-nuget.js --output ./generated --version 3.0.0 --api-key $KEY
 ```
 
-## CI/CD Integration
+## CI
 
-### GitHub Actions
-
-```yaml
-name: Publish NuGet Package
-
-on:
-  release:
-    types: [published]
-
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v3
-        with:
-          dotnet-version: '10.0.x'
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '20'
-      
-      - name: Install dependencies
-        run: |
-          cd tools
-          npm install
-      
-      - name: Generate contracts
-        run: |
-          node tools/generate-contracts/dotnet-generator.js --output ./generated
-      
-      - name: Publish to NuGet
-        run: |
-          node tools/publish-nuget.js \
-            --output ./generated \
-            --version ${{ github.ref_name }} \
-            --api-key ${{ secrets.NUGET_API_KEY }}
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-```
-
-### GitLab CI
-
-```yaml
-publish-nuget:
-  stage: deploy
-  image: mcr.microsoft.com/dotnet/sdk:10.0
-  only:
-    - tags
-  script:
-    - apt-get update && apt-get install -y nodejs npm
-    - cd tools && npm install && cd ..
-    - node tools/generate-contracts/dotnet-generator.js --output ./generated
-    - node tools/publish-nuget.js --output ./generated --version $CI_COMMIT_TAG
-  variables:
-    NUGET_API_KEY: $NUGET_API_KEY
-```
-
-### Azure DevOps
-
-```yaml
-trigger:
-  tags:
-    include:
-      - v*
-
-pool:
-  vmImage: 'ubuntu-latest'
-
-steps:
-- task: NodeTool@0
-  inputs:
-    versionSpec: '20.x'
-
-- task: UseDotNet@2
-  inputs:
-    version: '10.0.x'
-
-- script: |
-    cd tools
-    npm install
-  displayName: 'Install Node dependencies'
-
-- script: |
-    node tools/generate-contracts/dotnet-generator.js --output ./generated
-  displayName: 'Generate contracts'
-
-- script: |
-    node tools/publish-nuget.js \
-      --output ./generated \
-      --version $(Build.SourceBranchName) \
-      --feed $(NUGET_FEED_URL) \
-      --api-key $(NUGET_API_KEY)
-  displayName: 'Publish to NuGet'
-  env:
-    NUGET_API_KEY: $(NUGET_API_KEY)
-```
+CI packs the generated project as a build check and does not push it. The contract-generation workflow runs `dotnet pack` and uploads the package as a workflow artifact. Pushing to a feed stays a local `tools/publish-nuget.js` command.
 
 ## Package Contents
 
@@ -224,12 +127,12 @@ The published package includes:
 
 **Install:**
 ```bash
-dotnet add package EventContracts --version 1.2.0
+dotnet add package EventContracts --version 2.0.0
 ```
 
 **In csproj:**
 ```xml
-<PackageReference Include="EventContracts" Version="1.2.0" />
+<PackageReference Include="EventContracts" Version="2.0.0" />
 ```
 
 **Use in code:**
@@ -252,7 +155,7 @@ var order = new OrderCreated(
 
 NuGet.org doesn't allow republishing the same version. Increment the version:
 ```bash
-node tools/publish-nuget.js --output ./generated --version 1.0.1 --api-key $KEY
+node tools/publish-nuget.js --output ./generated --version 2.0.1 --api-key $KEY
 ```
 
 ### Authentication Failed
@@ -275,7 +178,7 @@ Add to csproj.hbs template if desired.
 1. **Always test with --dry-run first**
 2. **Tag releases in Git** matching package version
 3. **Document breaking changes** in release notes
-4. **Use CI/CD** for consistent publishing
+4. **Publish manually** from a commit you have reviewed. CI packs the project and does not push it
 5. **Keep registry URL updated** in csproj template
 6. **Review package contents** with NuGet Package Explorer
 

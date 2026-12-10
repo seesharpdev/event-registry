@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
-const { DEFAULT_NAMESPACE } = require('../generate-contracts/defaults');
+const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
 const { toCSharpNamespace } = require('../generate-contracts/type-mapper');
 const { eventsDirectory } = require('../validate-schema-helpers');
 
@@ -250,6 +250,7 @@ function generateProjectFile(serviceName, namespace, templates) {
     projectName: `${projectName}.Consumers`,
     namespace,
     contractsPackageId: DEFAULT_NAMESPACE,
+    contractsPackageVersion: DEFAULT_PACKAGE_VERSION,
     year: new Date().getFullYear()
   };
 
@@ -283,7 +284,8 @@ function generateReadme(serviceName, events, templates) {
   const data = {
     serviceName,
     events: uniqueEvents,
-    contractsPackageId: DEFAULT_NAMESPACE
+    contractsPackageId: DEFAULT_NAMESPACE,
+    contractsPackageVersion: DEFAULT_PACKAGE_VERSION
   };
 
   return templates.readme(data);

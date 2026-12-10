@@ -71,7 +71,7 @@ node tools/generate-contracts/dotnet-generator.js \
 
 `--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `2.0.0`). Version 2.0.0 moves every contract into a versioned namespace, which changes the C# type and the MassTransit message URN. Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
 
-Consumer scaffolding, from `tools/`:
+Consumer scaffolding runs from the repository root and from `tools/`:
 
 ```bash
 npm run generate-consumers -- --service billing-service
@@ -82,7 +82,7 @@ That writes MassTransit `IConsumer<T>` classes under `generated/{service}/`. It 
 
 ## Publishing
 
-CI does not push a package to NuGet, GitHub Packages, or any other feed. Packing happens only as a local build check. [`tools/publish-nuget.js`](tools/publish-nuget.js) can pack or publish when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).
+CI packs the project as a build check but never pushes it. [`tools/publish-nuget.js`](tools/publish-nuget.js) can pack or publish when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).
 
 ## Architecture
 
@@ -139,7 +139,7 @@ Still open:
 
 Out of scope:
 
-- Publishing packages from CI
+- Pushing the contracts package to a NuGet feed
 
 Parked, not part of the current tools:
 

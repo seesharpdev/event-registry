@@ -122,12 +122,12 @@ This is because MassTransit consumers should typically handle all versions of an
 
 ```bash
 cd generated/billing-service
-dotnet add package EventContracts --version 1.0.0
+dotnet add package EventContracts --version 2.0.0
 ```
 
 Or manually in `.csproj`:
 ```xml
-<PackageReference Include="EventContracts" Version="1.0.0" />
+<PackageReference Include="EventContracts" Version="2.0.0" />
 ```
 
 ### 2. Implement Business Logic
