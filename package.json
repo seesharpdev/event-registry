@@ -11,6 +11,7 @@
     "validate-examples": "node tools/validate-schema.js --validate-examples",
     "compatibility": "node tools/check-compatibility.js --all",
     "compatibility-changed": "node tools/check-compatibility.js --changed-only",
+    "compatibility-versions": "node tools/check-compatibility.js --verify-versions",
     "generate": "node tools/generate-contracts/dotnet-generator.js --output ./generated",
     "generate-consumers": "node tools/generate-consumers/consumer-generator.js --output ./generated",
     "generate-consumers-all": "node tools/generate-consumers/consumer-generator.js --output ./generated --all-services"

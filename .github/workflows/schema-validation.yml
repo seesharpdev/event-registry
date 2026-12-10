@@ -7,11 +7,14 @@ on:
     paths:
       - 'events/**/*.json'
       - 'tools/**'
+      - '.github/workflows/**'
   push:
     branches:
       - main
     paths:
       - 'events/**/*.json'
+      - 'tools/**'
+      - '.github/workflows/**'
 
 jobs:
   validate-schemas:

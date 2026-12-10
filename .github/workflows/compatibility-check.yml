@@ -6,11 +6,17 @@ on:
   pull_request:
     paths:
       - 'events/**/*.json'
+      - '.github/workflows/**'
   push:
     branches:
       - main
     paths:
       - 'events/**/*.json'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+  pull-requests: write
 
 jobs:
   check-compatibility:
@@ -29,6 +35,7 @@ jobs:
           node-version: '20'
       
       - name: Install dependencies
+        id: install
         run: |
           cd tools
           npm install
@@ -58,10 +65,13 @@ jobs:
             fi
           done
       
+      - name: Check all schemas on push
+        if: github.event_name == 'push'
+        run: node tools/check-compatibility.js --all
+
       - name: Verify version increment for breaking changes
-        run: |
-          # If breaking changes detected, ensure version was incremented
-          node tools/check-compatibility.js --verify-versions
+        if: always() && steps.install.outcome == 'success'
+        run: node tools/check-compatibility.js --verify-versions
       
       - name: Comment PR with compatibility report
         if: always() && github.event_name == 'pull_request'
