@@ -15,7 +15,8 @@ const path = require('path');
 const { loadJsonFile, findAllSchemas, parseEventPath, eventsDirectory } = require('../validate-schema-helpers');
 const { parseSchema, validateSchema } = require('./schema-parser');
 const { initializeTemplates, generateRecord, generateCsproj } = require('./template-engine');
-const { resolvePackageId } = require('./defaults');
+const { DEFAULT_PACKAGE_VERSION, resolvePackageId } = require('./defaults');
+const { toCSharpDomainName, toCSharpVersionSegment } = require('./type-mapper');
 
 /**
  * Output folder and project file follow the package id (namespace when unset).
@@ -33,10 +34,79 @@ function generatedProject(outputDir, options) {
   };
 }
 
+const CSHARP_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /**
- * Generate contract for a single event schema
+ * Namespace and package id must be dotted C# identifiers.
+ * Rejects `..`, slashes, and empty segments so the id cannot be a path.
+ * @param {string} namespace
  */
-function generateContract(schemaPath, outputDir, options = {}) {
+function assertValidNamespace(namespace) {
+  const segments = String(namespace || '').split('.');
+  const valid = namespace && segments.every(segment => CSHARP_IDENTIFIER.test(segment));
+  if (!valid) {
+    throw new Error(
+      `Namespace "${namespace}" must be a dotted C# identifier `
+      + '(for example EventContracts or Acme.Events).'
+    );
+  }
+}
+
+/**
+ * The project folder has to be a child of the output directory.
+ * Refuses the output directory itself, and any path that resolves outside it.
+ * @param {string} outputDir
+ * @param {string} projectDir
+ */
+function assertProjectInsideOutput(outputDir, projectDir) {
+  const outputRoot = path.resolve(outputDir);
+  const projectRoot = path.resolve(projectDir);
+  const relative = path.relative(outputRoot, projectRoot);
+  const parts = relative.split(path.sep);
+  const escapes = relative === '' || parts.includes('..') || path.isAbsolute(relative);
+  if (escapes) {
+    throw new Error(
+      `Refusing to generate into "${projectRoot}". `
+      + `The project folder must be strictly inside "${outputRoot}".`
+    );
+  }
+}
+
+/**
+ * Resolve the project folder only when the namespace is a safe child of the output directory.
+ * @param {string} outputDir
+ * @param {object} options
+ * @returns {{ packageId: string, projectDir: string, csprojPath: string }}
+ */
+function resolveGenerationTarget(outputDir, options) {
+  const packageId = resolvePackageId(options);
+  assertValidNamespace(packageId);
+  const located = generatedProject(outputDir, options);
+  assertProjectInsideOutput(outputDir, located.projectDir);
+  return located;
+}
+
+/**
+ * Output path for one schema version.
+ * The version is its own directory so two versions of an event cannot share a file.
+ * @param {string} projectDir
+ * @param {{ domain: string, className: string, version: string }} contract
+ * @returns {string}
+ */
+function contractOutputPath(projectDir, contract) {
+  const domainName = toCSharpDomainName(contract.domain);
+  const versionSegment = toCSharpVersionSegment(contract.version);
+  return path.join(projectDir, domainName, versionSegment, `${contract.className}.cs`);
+}
+
+/**
+ * Generate contract for a single event schema.
+ * @param {string} schemaPath
+ * @param {string} outputDir
+ * @param {object} [options]
+ * @param {Map<string, string>|null} [writtenPaths] Paths already claimed in this run
+ */
+function generateContract(schemaPath, outputDir, options = {}, writtenPaths = null) {
   console.log(`\n📄 Generating contract: ${path.relative(process.cwd(), schemaPath)}`);
   
   try {
@@ -51,20 +121,34 @@ function generateContract(schemaPath, outputDir, options = {}) {
       return { success: false, errors };
     }
     
-    // Parse event path to get domain
-    const { domain, eventName, version } = parseEventPath(schemaPath);
+    const { domain, version } = parseEventPath(schemaPath);
     
-    // Parse schema into contract definition
-    const contractDef = parseSchema(schema, domain, options);
+    // Parse schema into contract definition. eventVersion is the schema folder
+    // (v1, v2), not the NuGet package version on options.version.
+    const contractDef = parseSchema(schema, domain, { ...options, eventVersion: version });
     
     // Generate C# code
     const templates = initializeTemplates();
     const csharpCode = generateRecord(contractDef, templates);
     
-    // Determine output path from the package id, then the domain segment
-    const { projectDir: contractProjectDir } = generatedProject(outputDir, options);
-    const domainDir = path.join(contractProjectDir, contractDef.namespace.split('.').pop());
-    const outputPath = path.join(domainDir, `${contractDef.className}.cs`);
+    // {package}/{Domain}/{Version}/{Event}.cs — version keeps v1 from being overwritten by v2
+    const { projectDir: contractProjectDir } = resolveGenerationTarget(outputDir, options);
+    const outputPath = contractOutputPath(contractProjectDir, contractDef);
+    const pathKey = path.resolve(outputPath).toLowerCase();
+
+    if (writtenPaths) {
+      if (writtenPaths.has(pathKey)) {
+        const previous = writtenPaths.get(pathKey);
+        const message = `Schema versions map to the same output file `
+          + `(${path.relative(process.cwd(), outputPath)}). `
+          + `Also written from ${path.relative(process.cwd(), previous)}.`;
+        console.log(`   ❌ ${message}`);
+        return { success: false, errors: [message], outputPath };
+      }
+      writtenPaths.set(pathKey, schemaPath);
+    }
+
+    const domainDir = path.dirname(outputPath);
     
     // Ensure directory exists
     if (!fs.existsSync(domainDir)) {
@@ -80,7 +164,8 @@ function generateContract(schemaPath, outputDir, options = {}) {
       success: true,
       outputPath: outputPath,
       className: contractDef.className,
-      namespace: contractDef.namespace
+      namespace: contractDef.namespace,
+      version: contractDef.version
     };
     
   } catch (error) {
@@ -90,24 +175,50 @@ function generateContract(schemaPath, outputDir, options = {}) {
 }
 
 /**
+ * Remove only the version folders the generator owns (`{Domain}/V{n}/`).
+ * Leaves hand-written files, `bin/`, and `obj/` in place.
+ * @param {string} projectDir
+ */
+function clearGeneratedSources(projectDir) {
+  if (!fs.existsSync(projectDir)) {
+    return;
+  }
+
+  for (const domainEntry of fs.readdirSync(projectDir, { withFileTypes: true })) {
+    if (!domainEntry.isDirectory() || domainEntry.name === 'bin' || domainEntry.name === 'obj') {
+      continue;
+    }
+
+    const domainPath = path.join(projectDir, domainEntry.name);
+    for (const versionEntry of fs.readdirSync(domainPath, { withFileTypes: true })) {
+      if (versionEntry.isDirectory() && /^V\d+$/.test(versionEntry.name)) {
+        fs.rmSync(path.join(domainPath, versionEntry.name), { recursive: true, force: true });
+      }
+    }
+  }
+}
+
+/**
  * Generate contracts for all event schemas
  */
 function generateAllContracts(outputDir, options = {}) {
+  const { projectDir, csprojPath } = resolveGenerationTarget(outputDir, options);
+
   console.log('🔍 Generating contracts for all events...\n');
-  
-  const eventsDir = eventsDirectory();
-  const schemas = findAllSchemas(eventsDir);
+
+  const schemas = options.schemas || findAllSchemas(eventsDirectory());
+  clearGeneratedSources(projectDir);
   
   console.log(`Found ${schemas.length} schema(s)\n`);
   
+  const writtenPaths = new Map();
   const results = schemas.map(schemaPath => ({
     schema: schemaPath,
-    result: generateContract(schemaPath, outputDir, options)
+    result: generateContract(schemaPath, outputDir, options, writtenPaths)
   }));
   
   // Generate .csproj
   console.log('\n📦 Generating project file...');
-  const { projectDir, csprojPath } = generatedProject(outputDir, options);
   const templates = initializeTemplates();
   const csprojContent = generateCsproj(options, templates);
 
@@ -156,7 +267,8 @@ function generateAllContracts(outputDir, options = {}) {
       schema: path.relative(process.cwd(), r.schema),
       outputFile: path.relative(process.cwd(), r.result.outputPath),
       className: r.result.className,
-      namespace: r.result.namespace
+      namespace: r.result.namespace,
+      version: r.result.version
     })),
     errors: failed.map(r => ({
       schema: path.relative(process.cwd(), r.schema),
@@ -168,8 +280,8 @@ function generateAllContracts(outputDir, options = {}) {
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf8');
   console.log(`\n📄 Report written to: ${path.relative(process.cwd(), reportPath)}`);
   
-  // Try to build the generated contracts
-  if (successful.length > 0) {
+  // Try to build the generated contracts. Tests pass build: false.
+  if (options.build !== false && successful.length > 0) {
     console.log('\n🔨 Building generated contracts...');
     
     if (fs.existsSync(csprojPath)) {
@@ -190,7 +302,7 @@ function generateAllContracts(outputDir, options = {}) {
   return failed.length === 0;
 }
 
-// Main CLI logic
+function runCli() {
 const args = process.argv.slice(2);
 
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
@@ -203,7 +315,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   console.log('  --event <path>       Generate contract for single event schema');
   console.log('  --all                Generate contracts for all events (default)');
   console.log('  --namespace <ns>     Base namespace and package id (default: EventContracts)');
-  console.log('  --version <ver>      NuGet package version (default: 1.0.0)');
+  console.log(`  --version <ver>      NuGet package version (default: ${DEFAULT_PACKAGE_VERSION})`);
   console.log('  --authors <authors>  Package authors (default: Carlos Souto)');
   console.log('  --company <company>  Company name (default: Carlos Souto)');
   console.log('');
@@ -260,6 +372,26 @@ if (eventIndex !== -1 && args[eventIndex + 1]) {
   process.exit(result.success ? 0 : 1);
 } else {
   // All events
-  const success = generateAllContracts(outputDir, options);
-  process.exit(success ? 0 : 1);
+  try {
+    const success = generateAllContracts(outputDir, options);
+    process.exit(success ? 0 : 1);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
 }
+}
+
+if (require.main === module) {
+  runCli();
+}
+
+module.exports = {
+  generateContract,
+  generateAllContracts,
+  contractOutputPath,
+  generatedProject,
+  clearGeneratedSources,
+  assertProjectInsideOutput,
+  assertValidNamespace
+};

@@ -69,7 +69,7 @@ generated/
 ```csharp
 using MassTransit;
 using Microsoft.Extensions.Logging;
-using EventContracts.Orders;
+using EventContracts.Orders.V2;
 
 namespace BillingService.Consumers;
 
@@ -111,7 +111,7 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
 When multiple versions of the same event exist (e.g., `OrderCreated` v1 and v2), the generator:
 - Creates **one consumer class** per event type
-- Uses the **latest version** for the consumer interface
+- Uses the **latest version** for the consumer interface (`EventContracts.Orders.V2.OrderCreated`)
 - Notes all versions in the README
 
 This is because MassTransit consumers should typically handle all versions of an event type gracefully.

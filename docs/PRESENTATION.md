@@ -280,7 +280,7 @@ touch events/orders/OrderCreated/v1/schema.json
 #### Step 4: CDK Generates Contract
 
 ```csharp
-// Auto-generated in EventContracts.Orders namespace
+// Auto-generated in EventContracts.Orders.V1 namespace
 public record OrderCreated(
     Guid OrderId,
     Guid CustomerId,
@@ -547,7 +547,7 @@ Publishing packages and provisioning a broker are out of scope.
 ### Generated .NET Contract
 
 ```csharp
-namespace EventContracts.Orders;
+namespace EventContracts.Orders.V1;
 
 /// <summary>
 /// Event emitted when a new order is successfully created.

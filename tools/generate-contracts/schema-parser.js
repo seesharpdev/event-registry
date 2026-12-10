@@ -23,7 +23,13 @@ const { DEFAULT_NAMESPACE } = require('./defaults');
 function parseSchema(schema, domain, options = {}) {
   const baseNamespace = options.namespace || DEFAULT_NAMESPACE;
   const className = toCSharpClassName(schema.title);
-  const namespace = toCSharpNamespace(domain, baseNamespace);
+  const version = options.eventVersion;
+  if (!version) {
+    throw new Error(
+      'eventVersion is required so each schema version gets its own namespace'
+    );
+  }
+  const namespace = toCSharpNamespace(domain, baseNamespace, version);
   
   const required = new Set(schema.required || []);
   const properties = [];
@@ -163,6 +169,8 @@ function parseSchema(schema, domain, options = {}) {
   return {
     namespace: namespace,
     className: className,
+    domain: domain,
+    version: version,
     description: schema.description || '',
     properties: properties,
     nestedClasses: nestedClasses,

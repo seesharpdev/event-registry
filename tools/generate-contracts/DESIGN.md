@@ -74,7 +74,7 @@ JSON Schema → Parser → Type Mapper → Template Engine → C# Files
 ### Output: OrderCreated.cs
 
 ```csharp
-namespace EventContracts.Orders;
+namespace EventContracts.Orders.V1;
 
 /// <summary>
 /// Event emitted when a new order is successfully created.
@@ -106,12 +106,17 @@ generated/
 └── EventContracts/
     ├── EventContracts.csproj
     ├── Orders/
-    │   ├── OrderCreated.cs
-    │   └── OrderCancelled.cs
+    │   ├── V1/
+    │   │   ├── OrderCreated.cs
+    │   │   └── OrderCancelled.cs
+    │   └── V2/
+    │       └── OrderCreated.cs
     ├── Billing/
-    │   └── InvoiceIssued.cs
+    │   └── V1/
+    │       └── InvoiceIssued.cs
     └── Shipping/
-        └── ShipmentDispatched.cs
+        └── V1/
+            └── ShipmentDispatched.cs
 ```
 
 ## CLI Usage
@@ -137,7 +142,7 @@ node tools/generate-contracts/dotnet-generator.js \
 
 ```javascript
 {
-  namespace: "EventContracts.Orders",
+  namespace: "EventContracts.Orders.V1",
   className: "OrderCreated",
   description: "Event emitted when...",
   properties: [

@@ -234,7 +234,7 @@ dotnet add package EventContracts --version 1.2.0
 
 **Use in code:**
 ```csharp
-using EventContracts.Orders;
+using EventContracts.Orders.V1;
 
 var order = new OrderCreated(
     OrderId: Guid.NewGuid(),

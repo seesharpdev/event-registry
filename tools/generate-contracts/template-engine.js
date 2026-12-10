@@ -8,6 +8,7 @@ const Handlebars = require('handlebars');
 const {
   DEFAULT_AUTHORS,
   DEFAULT_COMPANY,
+  DEFAULT_PACKAGE_VERSION,
   DEFAULT_REPOSITORY_URL,
   resolvePackageId
 } = require('./defaults');
@@ -65,7 +66,7 @@ function generateCsproj(options, templates) {
   const packageId = resolvePackageId(options);
   const defaults = {
     packageId,
-    version: '1.0.0',
+    version: DEFAULT_PACKAGE_VERSION,
     authors: DEFAULT_AUTHORS,
     company: DEFAULT_COMPANY,
     repositoryUrl: DEFAULT_REPOSITORY_URL,

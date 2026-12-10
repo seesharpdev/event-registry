@@ -60,7 +60,7 @@ Versions are folders (`v1`, `v2`). Additive changes stay in the same version. Br
 
 ## Generate contracts
 
-The generator reads every production schema and writes a `net10.0` project. The default namespace and package id are `EventContracts` (for example `EventContracts.Orders`). The project file is `{output}/EventContracts/EventContracts.csproj`.
+The generator reads every production schema and writes a `net10.0` project. The default namespace and package id are `EventContracts`. Each schema version is its own namespace (for example `EventContracts.Orders.V1` and `EventContracts.Orders.V2`). The project file is `{output}/EventContracts/EventContracts.csproj`.
 
 ```bash
 node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
@@ -69,7 +69,7 @@ node tools/generate-contracts/dotnet-generator.js \
   --output ./generated/dotnet
 ```
 
-`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `1.0.0`). Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
+`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `2.0.0`). Version 2.0.0 moves every contract into a versioned namespace, which changes the C# type and the MassTransit message URN. Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
 
 Consumer scaffolding, from `tools/`:
 

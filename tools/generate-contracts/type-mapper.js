@@ -116,14 +116,44 @@ function toCSharpEnumMemberName(value) {
 }
 
 /**
- * Get C# namespace from domain name
+ * PascalCase domain segment used in namespaces and output folders.
+ * @param {string} domain - Domain name (lowercase)
+ * @returns {string}
+ */
+function toCSharpDomainName(domain) {
+  if (!domain) {
+    throw new Error('Domain is required');
+  }
+  return domain.charAt(0).toUpperCase() + domain.slice(1);
+}
+
+/**
+ * Map a schema version folder (v1, v2) to a C# namespace segment (V1, V2).
+ * @param {string} version
+ * @returns {string}
+ */
+function toCSharpVersionSegment(version) {
+  const match = /^v(\d+)$/.exec(String(version || ''));
+  if (!match) {
+    throw new Error(
+      `Invalid schema version "${version}". Expected a folder name like v1 or v2.`
+    );
+  }
+  return `V${match[1]}`;
+}
+
+/**
+ * Namespace for one schema version.
+ * Each version is its own namespace so OrderCreated v1 and v2 stay distinct types.
  * @param {string} domain - Domain name (lowercase)
  * @param {string} baseNamespace - Base namespace (default: EventContracts)
- * @returns {string} Full C# namespace
+ * @param {string} version - Schema version folder (v1, v2, ...)
+ * @returns {string} Full C# namespace, e.g. EventContracts.Orders.V1
  */
-function toCSharpNamespace(domain, baseNamespace = DEFAULT_NAMESPACE) {
-  const domainPascal = domain.charAt(0).toUpperCase() + domain.slice(1);
-  return `${baseNamespace}.${domainPascal}`;
+function toCSharpNamespace(domain, baseNamespace = DEFAULT_NAMESPACE, version) {
+  const domainName = toCSharpDomainName(domain);
+  const versionSegment = toCSharpVersionSegment(version);
+  return `${baseNamespace}.${domainName}.${versionSegment}`;
 }
 
 /**
@@ -216,6 +246,8 @@ module.exports = {
   toCSharpPropertyName,
   toCSharpClassName,
   toCSharpEnumMemberName,
+  toCSharpDomainName,
+  toCSharpVersionSegment,
   toCSharpNamespace,
   determineUsings,
   extractNestedClass,
