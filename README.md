@@ -69,7 +69,7 @@ node tools/generate-contracts/dotnet-generator.js \
   --output ./generated/dotnet
 ```
 
-`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `1.0.0`). Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
+`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `2.0.0`). Version 2.0.0 moves every contract into a versioned namespace, which changes the C# type and the MassTransit message URN. Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
 
 Consumer scaffolding, from `tools/`:
 

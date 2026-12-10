@@ -54,7 +54,7 @@ There is no `--domain` flag. Omit `--event` to generate every production schema.
 | `--output <dir>` | required |
 | `--event <schema>` | all production schemas |
 | `--namespace <ns>` | `EventContracts` (also the package id) |
-| `--version <ver>` | `1.0.0` |
+| `--version <ver>` | `2.0.0` |
 | `--authors <name>` | Carlos Souto |
 | `--company <name>` | Carlos Souto |
 

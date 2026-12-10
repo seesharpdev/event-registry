@@ -73,17 +73,9 @@ The registry is a **Git-native, schema-first event catalog** built on three pill
 
 ## 3. Identified Issues & Bugs
 
-### Bug: Multi-version contracts overwrite each other
+### Resolved: Multi-version contracts overwrite each other
 
-**Severity: High**
-
-In `tools/generate-contracts/dotnet-generator.js`, the output path is built from the namespace and class name only — the schema version parsed from the event path is never used. Both `OrderCreated/v1` and `OrderCreated/v2` therefore produce the same output path:
-
-```
-generated/EventContracts/Orders/OrderCreated.cs
-```
-
-The v2 contract silently overwrites v1. Consumers that depend on v1 types get v2 silently. The output path must include the version segment (e.g., `Orders/OrderCreated_v1.cs` or separate namespaces `EventContracts.Orders.V2`).
+The generator used to build the output path from the namespace and class name only, so `OrderCreated/v1` and `OrderCreated/v2` both wrote `generated/EventContracts/Orders/OrderCreated.cs` and v2 replaced v1. Each schema version now has its own namespace and folder: `EventContracts.Orders.V1` and `EventContracts.Orders.V2`.
 
 ---
 
@@ -167,16 +159,16 @@ node tools/check-compatibility.js --verify-versions
 
 ### P0 — Fix before next release
 
-#### 4.1 Fix multi-version contract output paths
+#### 4.1 Multi-version contract output paths
 
-Namespace generated contracts by version to prevent overwrites:
+Addressed. Generated contracts use a versioned namespace and folder:
 
 ```
 EventContracts.Orders.V1.OrderCreated
 EventContracts.Orders.V2.OrderCreated
 ```
 
-Update `dotnet-generator.js` to include the version in both the namespace and the output file path. Update the NuGet package to export all version namespaces.
+The package version default is `2.0.0` because those namespaces and MassTransit URNs changed.
 
 #### 4.2 Contract-generation CI
 

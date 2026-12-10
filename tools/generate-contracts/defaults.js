@@ -4,6 +4,7 @@
  */
 
 const DEFAULT_NAMESPACE = 'EventContracts';
+const DEFAULT_PACKAGE_VERSION = '2.0.0';
 const DEFAULT_AUTHORS = 'Carlos Souto';
 const DEFAULT_COMPANY = 'Carlos Souto';
 const DEFAULT_REPOSITORY_URL = 'https://github.com/seesharpdev/event-registry';
@@ -19,6 +20,7 @@ function resolvePackageId(options = {}) {
 
 module.exports = {
   DEFAULT_NAMESPACE,
+  DEFAULT_PACKAGE_VERSION,
   DEFAULT_AUTHORS,
   DEFAULT_COMPANY,
   DEFAULT_REPOSITORY_URL,

@@ -15,7 +15,7 @@ const path = require('path');
 const { loadJsonFile, findAllSchemas, parseEventPath, eventsDirectory } = require('../validate-schema-helpers');
 const { parseSchema, validateSchema } = require('./schema-parser');
 const { initializeTemplates, generateRecord, generateCsproj } = require('./template-engine');
-const { resolvePackageId } = require('./defaults');
+const { DEFAULT_PACKAGE_VERSION, resolvePackageId } = require('./defaults');
 const { toCSharpDomainName, toCSharpVersionSegment } = require('./type-mapper');
 
 /**
@@ -32,6 +32,58 @@ function generatedProject(outputDir, options) {
     projectDir,
     csprojPath: path.join(projectDir, `${packageId}.csproj`)
   };
+}
+
+const CSHARP_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Namespace and package id must be dotted C# identifiers.
+ * Rejects `..`, slashes, and empty segments so the id cannot be a path.
+ * @param {string} namespace
+ */
+function assertValidNamespace(namespace) {
+  const segments = String(namespace || '').split('.');
+  const valid = namespace && segments.every(segment => CSHARP_IDENTIFIER.test(segment));
+  if (!valid) {
+    throw new Error(
+      `Namespace "${namespace}" must be a dotted C# identifier `
+      + '(for example EventContracts or Acme.Events).'
+    );
+  }
+}
+
+/**
+ * The project folder has to be a child of the output directory.
+ * Refuses the output directory itself, and any path that resolves outside it.
+ * @param {string} outputDir
+ * @param {string} projectDir
+ */
+function assertProjectInsideOutput(outputDir, projectDir) {
+  const outputRoot = path.resolve(outputDir);
+  const projectRoot = path.resolve(projectDir);
+  const relative = path.relative(outputRoot, projectRoot);
+  const parts = relative.split(path.sep);
+  const escapes = relative === '' || parts.includes('..') || path.isAbsolute(relative);
+  if (escapes) {
+    throw new Error(
+      `Refusing to generate into "${projectRoot}". `
+      + `The project folder must be strictly inside "${outputRoot}".`
+    );
+  }
+}
+
+/**
+ * Resolve the project folder only when the namespace is a safe child of the output directory.
+ * @param {string} outputDir
+ * @param {object} options
+ * @returns {{ packageId: string, projectDir: string, csprojPath: string }}
+ */
+function resolveGenerationTarget(outputDir, options) {
+  const packageId = resolvePackageId(options);
+  assertValidNamespace(packageId);
+  const located = generatedProject(outputDir, options);
+  assertProjectInsideOutput(outputDir, located.projectDir);
+  return located;
 }
 
 /**
@@ -80,7 +132,7 @@ function generateContract(schemaPath, outputDir, options = {}, writtenPaths = nu
     const csharpCode = generateRecord(contractDef, templates);
     
     // {package}/{Domain}/{Version}/{Event}.cs — version keeps v1 from being overwritten by v2
-    const { projectDir: contractProjectDir } = generatedProject(outputDir, options);
+    const { projectDir: contractProjectDir } = resolveGenerationTarget(outputDir, options);
     const outputPath = contractOutputPath(contractProjectDir, contractDef);
     const pathKey = path.resolve(outputPath).toLowerCase();
 
@@ -123,8 +175,8 @@ function generateContract(schemaPath, outputDir, options = {}, writtenPaths = nu
 }
 
 /**
- * Remove previously generated C# sources so a layout change cannot leave
- * an old unversioned file in the project. Keeps the project file, README, and build output.
+ * Remove only the version folders the generator owns (`{Domain}/V{n}/`).
+ * Leaves hand-written files, `bin/`, and `obj/` in place.
  * @param {string} projectDir
  */
 function clearGeneratedSources(projectDir) {
@@ -132,16 +184,16 @@ function clearGeneratedSources(projectDir) {
     return;
   }
 
-  for (const entry of fs.readdirSync(projectDir, { withFileTypes: true })) {
-    if (entry.name === 'bin' || entry.name === 'obj') {
+  for (const domainEntry of fs.readdirSync(projectDir, { withFileTypes: true })) {
+    if (!domainEntry.isDirectory() || domainEntry.name === 'bin' || domainEntry.name === 'obj') {
       continue;
     }
 
-    const fullPath = path.join(projectDir, entry.name);
-    if (entry.isDirectory()) {
-      fs.rmSync(fullPath, { recursive: true, force: true });
-    } else if (entry.isFile() && entry.name.endsWith('.cs')) {
-      fs.unlinkSync(fullPath);
+    const domainPath = path.join(projectDir, domainEntry.name);
+    for (const versionEntry of fs.readdirSync(domainPath, { withFileTypes: true })) {
+      if (versionEntry.isDirectory() && /^V\d+$/.test(versionEntry.name)) {
+        fs.rmSync(path.join(domainPath, versionEntry.name), { recursive: true, force: true });
+      }
     }
   }
 }
@@ -150,11 +202,11 @@ function clearGeneratedSources(projectDir) {
  * Generate contracts for all event schemas
  */
 function generateAllContracts(outputDir, options = {}) {
+  const { projectDir, csprojPath } = resolveGenerationTarget(outputDir, options);
+
   console.log('🔍 Generating contracts for all events...\n');
-  
-  const eventsDir = eventsDirectory();
-  const schemas = findAllSchemas(eventsDir);
-  const { projectDir } = generatedProject(outputDir, options);
+
+  const schemas = options.schemas || findAllSchemas(eventsDirectory());
   clearGeneratedSources(projectDir);
   
   console.log(`Found ${schemas.length} schema(s)\n`);
@@ -167,7 +219,6 @@ function generateAllContracts(outputDir, options = {}) {
   
   // Generate .csproj
   console.log('\n📦 Generating project file...');
-  const { csprojPath } = generatedProject(outputDir, options);
   const templates = initializeTemplates();
   const csprojContent = generateCsproj(options, templates);
 
@@ -229,8 +280,8 @@ function generateAllContracts(outputDir, options = {}) {
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf8');
   console.log(`\n📄 Report written to: ${path.relative(process.cwd(), reportPath)}`);
   
-  // Try to build the generated contracts
-  if (successful.length > 0) {
+  // Try to build the generated contracts. Tests pass build: false.
+  if (options.build !== false && successful.length > 0) {
     console.log('\n🔨 Building generated contracts...');
     
     if (fs.existsSync(csprojPath)) {
@@ -264,7 +315,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   console.log('  --event <path>       Generate contract for single event schema');
   console.log('  --all                Generate contracts for all events (default)');
   console.log('  --namespace <ns>     Base namespace and package id (default: EventContracts)');
-  console.log('  --version <ver>      NuGet package version (default: 1.0.0)');
+  console.log(`  --version <ver>      NuGet package version (default: ${DEFAULT_PACKAGE_VERSION})`);
   console.log('  --authors <authors>  Package authors (default: Carlos Souto)');
   console.log('  --company <company>  Company name (default: Carlos Souto)');
   console.log('');
@@ -321,8 +372,13 @@ if (eventIndex !== -1 && args[eventIndex + 1]) {
   process.exit(result.success ? 0 : 1);
 } else {
   // All events
-  const success = generateAllContracts(outputDir, options);
-  process.exit(success ? 0 : 1);
+  try {
+    const success = generateAllContracts(outputDir, options);
+    process.exit(success ? 0 : 1);
+  } catch (error) {
+    console.error(`❌ ${error.message}`);
+    process.exit(1);
+  }
 }
 }
 
@@ -335,5 +391,7 @@ module.exports = {
   generateAllContracts,
   contractOutputPath,
   generatedProject,
-  clearGeneratedSources
+  clearGeneratedSources,
+  assertProjectInsideOutput,
+  assertValidNamespace
 };

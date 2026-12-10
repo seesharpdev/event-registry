@@ -4,8 +4,10 @@ const path = require('path');
 const { eventsDirectory, findAllSchemas, loadJsonFile, parseEventPath } = require('../validate-schema-helpers');
 const { toCSharpNamespace } = require('./type-mapper');
 const {
+  assertProjectInsideOutput,
   clearGeneratedSources,
   contractOutputPath,
+  generateAllContracts,
   generateContract,
   generatedProject
 } = require('./dotnet-generator');
@@ -17,7 +19,13 @@ const orderCreatedV2 = path.join(repoRoot, 'events', 'orders', 'OrderCreated', '
 /** @type {string[]} */
 const tempDirs = [];
 
+beforeEach(() => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+
 afterEach(() => {
+  jest.restoreAllMocks();
   for (const dir of tempDirs.splice(0)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -90,19 +98,107 @@ test('a custom base namespace still keeps the schema version', () => {
   expect(result.outputPath).toContain(path.join('Acme.Events', 'Orders', 'V1', 'OrderCreated.cs'));
 });
 
-test('regeneration drops contracts left at the old unversioned path', () => {
+test('clearGeneratedSources removes only version folders', () => {
   const projectDir = path.join(tempOutputDir(), 'EventContracts');
-  const stale = path.join(projectDir, 'Orders', 'OrderCreated.cs');
-  const projectFile = path.join(projectDir, 'EventContracts.csproj');
-  fs.mkdirSync(path.dirname(stale), { recursive: true });
-  fs.writeFileSync(stale, 'public record OrderCreated(string Stale);');
-  fs.writeFileSync(projectFile, '<Project />');
+  const generated = path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs');
+  const handwritten = path.join(projectDir, 'Orders', 'Notes.cs');
+  const binFile = path.join(projectDir, 'bin', 'Debug', 'EventContracts.dll');
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.mkdirSync(path.dirname(binFile), { recursive: true });
+  fs.writeFileSync(generated, 'generated');
+  fs.writeFileSync(handwritten, 'hand written');
+  fs.writeFileSync(binFile, 'dll');
+  fs.writeFileSync(path.join(projectDir, 'EventContracts.csproj'), '<Project />');
 
   clearGeneratedSources(projectDir);
 
-  expect(fs.existsSync(stale)).toBe(false);
-  expect(fs.existsSync(path.join(projectDir, 'Orders'))).toBe(false);
-  expect(fs.existsSync(projectFile)).toBe(true);
+  expect(fs.existsSync(generated)).toBe(false);
+  expect(fs.existsSync(path.join(projectDir, 'Orders', 'V1'))).toBe(false);
+  expect(fs.readFileSync(handwritten, 'utf8')).toBe('hand written');
+  expect(fs.existsSync(binFile)).toBe(true);
+  expect(fs.existsSync(path.join(projectDir, 'EventContracts.csproj'))).toBe(true);
+});
+
+test('the project folder must sit strictly inside the output folder', () => {
+  const outputDir = tempOutputDir();
+  expect(() => assertProjectInsideOutput(outputDir, outputDir)).toThrow(/strictly inside/);
+  expect(() => assertProjectInsideOutput(outputDir, path.resolve(outputDir, '..', 'sibling')))
+    .toThrow(/strictly inside/);
+  expect(() => assertProjectInsideOutput(outputDir, path.join(outputDir, 'EventContracts')))
+    .not.toThrow();
+});
+
+test('a namespace that escapes the output folder is refused', () => {
+  const outputDir = tempOutputDir();
+  const outsideName = `sibling-${path.basename(outputDir)}`;
+  const outside = path.resolve(outputDir, '..', outsideName);
+  const outsideContract = path.join(outside, 'Orders', 'V1', 'keep.cs');
+  const insideContract = path.join(outputDir, 'Orders', 'V1', 'secret.cs');
+  fs.mkdirSync(path.dirname(outsideContract), { recursive: true });
+  fs.mkdirSync(path.dirname(insideContract), { recursive: true });
+  tempDirs.push(outside);
+  fs.writeFileSync(outsideContract, 'keep');
+  fs.writeFileSync(insideContract, 'secret');
+
+  for (const namespace of [`../${outsideName}`, '.', 'Acme/Events', 'Acme..Events', '..']) {
+    expect(() => generateAllContracts(outputDir, { namespace, build: false }))
+      .toThrow(/identifier|strictly inside/);
+  }
+
+  expect(fs.readFileSync(outsideContract, 'utf8')).toBe('keep');
+  expect(fs.readFileSync(insideContract, 'utf8')).toBe('secret');
+});
+
+test('regeneration keeps hand-written files and writes both OrderCreated versions', () => {
+  const outputDir = tempOutputDir();
+  const projectDir = path.join(outputDir, 'EventContracts');
+  const handwritten = path.join(projectDir, 'Orders', 'Notes.cs');
+  fs.mkdirSync(path.dirname(handwritten), { recursive: true });
+  fs.writeFileSync(handwritten, 'hand written');
+
+  const ok = generateAllContracts(outputDir, { build: false });
+
+  expect(ok).toBe(true);
+  expect(fs.readFileSync(handwritten, 'utf8')).toBe('hand written');
+  expect(fs.readFileSync(path.join(projectDir, 'EventContracts.csproj'), 'utf8'))
+    .toContain('<Version>2.0.0</Version>');
+  expect(fs.existsSync(path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs'))).toBe(true);
+  expect(fs.existsSync(path.join(projectDir, 'Orders', 'V2', 'OrderCreated.cs'))).toBe(true);
+});
+
+test('generateAllContracts fails when two schemas map to the same file', () => {
+  const root = tempOutputDir();
+  const outputDir = tempOutputDir();
+  const first = path.join(root, 'events', 'orders', 'OrderCreated', 'v1', 'schema.json');
+  const second = path.join(root, 'events', 'orders', 'OrderAlias', 'v1', 'schema.json');
+  fs.mkdirSync(path.dirname(first), { recursive: true });
+  fs.mkdirSync(path.dirname(second), { recursive: true });
+  fs.writeFileSync(first, JSON.stringify({
+    title: 'OrderCreated',
+    description: 'First schema.',
+    type: 'object',
+    properties: {
+      orderId: { type: 'string', description: 'Order id.' }
+    },
+    required: ['orderId']
+  }));
+  fs.writeFileSync(second, JSON.stringify({
+    title: 'OrderCreated',
+    description: 'Second schema with the same title.',
+    type: 'object',
+    properties: {
+      orderId: { type: 'string', description: 'Order id.' },
+      nickname: { type: 'string', description: 'Extra name.' }
+    },
+    required: ['orderId']
+  }));
+
+  const ok = generateAllContracts(outputDir, { schemas: [first, second], build: false });
+  const written = path.join(outputDir, 'EventContracts', 'Orders', 'V1', 'OrderCreated.cs');
+
+  expect(ok).toBe(false);
+  expect(fs.existsSync(written)).toBe(true);
+  expect(fs.readFileSync(written, 'utf8')).not.toContain('Nickname');
 });
 
 test('a second write to the same output path is rejected', () => {
