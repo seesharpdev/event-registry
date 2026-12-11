@@ -377,36 +377,31 @@ public class OrderCreatedConsumerTests
 }
 ```
 
-### Integration Testing with Test Harness
+### Integration testing with the in-memory harness
+
+[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample that references `generated/dotnet/EventContracts`. It uses MassTransit's in-memory transport, so neither `dotnet test` nor the console needs a broker. Generate the contracts first:
+
+```bash
+npm run generate
+dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release
+dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
+```
+
+`OrderCreatedConsumer` implements `IConsumer<V1.OrderCreated>` only. `OrderCreatedMultiVersionConsumer` implements both `IConsumer<V1.OrderCreated>` and `IConsumer<V2.OrderCreated>`. The console publishes one message of each version and prints which consumer received which one.
+
+A harness test registers the consumer, publishes a record, and asserts it was consumed:
 
 ```csharp
-using MassTransit.Testing;
-using Xunit;
+await using var provider = new ServiceCollection()
+    .AddSingleton(new ObservedOrders())
+    .AddMassTransitTestHarness(x => x.AddConsumer<OrderCreatedConsumer>())
+    .BuildServiceProvider(true);
 
-public class OrderCreatedConsumerIntegrationTests
-{
-    [Fact]
-    public async Task Consumer_ProcessesMessage()
-    {
-        await using var provider = new ServiceCollection()
-            .AddMassTransitTestHarness(x =>
-            {
-                x.AddConsumer<OrderCreatedConsumer>();
-            })
-            .BuildServiceProvider(true);
+var harness = provider.GetRequiredService<ITestHarness>();
+await harness.Start();
+await harness.Bus.Publish(message);
 
-        var harness = provider.GetRequiredService<ITestHarness>();
-        await harness.Start();
-
-        var message = new V1.OrderCreated(/* ... */);
-        await harness.Bus.Publish(message);
-
-        Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
-        
-        var consumerHarness = harness.GetConsumerHarness<OrderCreatedConsumer>();
-        Assert.True(await consumerHarness.Consumed.Any<V1.OrderCreated>());
-    }
-}
+Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
 ```
 
 ## Troubleshooting

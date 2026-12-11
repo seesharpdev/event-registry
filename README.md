@@ -27,7 +27,7 @@ npm run compatibility
 npm run generate
 ```
 
-Run these from the repository root. `npm install` installs the dependencies the scripts use. `npm run generate` writes C# records to `generated/EventContracts/` and builds that project.
+Run these from the repository root. `npm install` installs the dependencies the scripts use. `npm run generate` writes C# records to `generated/dotnet/EventContracts/` and builds that project.
 
 Compatibility against another commit:
 
@@ -80,6 +80,18 @@ npm run generate-consumers-all
 
 That writes MassTransit `IConsumer<T>` classes under `generated/{service}/`. It does not run a broker.
 
+## Sample
+
+`samples/masstransit/` is a `net10.0` library, console, and xunit project. It references `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness. The console does the same and prints which consumer received which version. No broker is required.
+
+Generate the contracts first. They are gitignored.
+
+```bash
+npm run generate
+dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release
+dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
+```
+
 ## Publishing
 
 CI packs the project as a build check but never pushes it. [`tools/publish-nuget.js`](tools/publish-nuget.js) can pack or publish when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).
@@ -94,6 +106,7 @@ events/{domain}/{EventName}/vN/schema.json
   validate schemas, names, and examples
   check compatibility
   generate C# records
+  test the MassTransit sample
         |
         v
 EventContracts records, and optional MassTransit consumer scaffolding
@@ -109,6 +122,7 @@ event-registry/
 ├── events/                 # schema.json, metadata.json, examples/
 ├── conventions/            # naming, versioning, schema rules, governance
 ├── tools/                  # Node validation, compatibility, generators
+├── samples/masstransit/    # .NET 10 MassTransit sample and tests
 ├── .github/workflows/      # the four workflows badged above
 └── docs/                   # design notes
 ```
@@ -131,11 +145,12 @@ Done:
 - Compatibility checks
 - GitHub Actions in `.github/workflows/`, with the badges above
 - .NET 10 contract generation and MassTransit consumer scaffolding
+- .NET 10 MassTransit sample that references the generated records and runs under `dotnet test`
 
 Still open:
 
 - Unit tests for the validation tools
-- Tests for the generated contracts
+- Tests for generated contracts beyond the OrderCreated sample
 
 Out of scope:
 
@@ -144,7 +159,6 @@ Out of scope:
 Parked, not part of the current tools:
 
 - Broker or infrastructure generation
-- A small .NET 10 MassTransit sample that references the generated records
 - An AsyncAPI export of these schemas
 
 ## Further reading

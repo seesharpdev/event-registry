@@ -6,9 +6,9 @@
  * Packs and publishes the generated contracts to a NuGet feed.
  * 
  * Usage:
- *   node tools/publish-nuget.js --output ./generated --version 1.2.0
- *   node tools/publish-nuget.js --output ./generated --version 1.2.0 --feed nuget.org --api-key <key>
- *   node tools/publish-nuget.js --output ./generated --version 1.2.0 --feed https://pkgs.dev.azure.com/...
+ *   node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0
+ *   node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0 --feed nuget.org --api-key <key>
+ *   node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0 --feed https://pkgs.dev.azure.com/...
  */
 
 const { execSync } = require('child_process');
@@ -110,24 +110,24 @@ Environment Variables:
 
 Examples:
   # Publish to nuget.org
-  node tools/publish-nuget.js --output ./generated --version 1.2.0 --api-key <key>
+  node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0 --api-key <key>
 
   # Publish to Azure Artifacts
   node tools/publish-nuget.js \\
-    --output ./generated \\
+    --output ./generated/dotnet \\
     --version 1.2.0 \\
     --feed https://pkgs.dev.azure.com/myorg/myproject/_packaging/myfeed/nuget/v3/index.json \\
     --api-key <pat>
 
   # Publish to GitHub Packages
   node tools/publish-nuget.js \\
-    --output ./generated \\
+    --output ./generated/dotnet \\
     --version 1.2.0 \\
     --feed https://nuget.pkg.github.com/myorg/index.json \\
     --api-key <github-token>
 
   # Dry run (pack only, don't publish)
-  node tools/publish-nuget.js --output ./generated --version 1.2.0 --dry-run
+  node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0 --dry-run
 `);
 }
 
@@ -168,7 +168,7 @@ function main() {
   // Verify project exists
   if (!fs.existsSync(csprojPath)) {
     console.error(`❌ Error: Project not found at ${csprojPath}`);
-    console.error('   Run the generator first: node tools/generate-contracts/dotnet-generator.js --output ./generated');
+    console.error('   Run the generator first: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet');
     process.exit(1);
   }
   
