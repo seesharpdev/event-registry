@@ -133,9 +133,10 @@ jobs:
           set -e
           if [ "$code" -eq 0 ]; then
             echo "state=published" >> "$GITHUB_OUTPUT"
+            echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           elif [ "$code" -eq 2 ]; then
             echo "state=already-published" >> "$GITHUB_OUTPUT"
-            echo "EventContracts ${{ steps.version.outputs.version }} is already published. The tag step will create the missing tag."
+            echo "EventContracts ${{ steps.version.outputs.version }} is already published. The tag step continues only when the package records this commit."
           else
             exit "$code"
           fi
@@ -146,12 +147,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="eventcontracts/v${{ steps.version.outputs.version }}"
+          sha="${{ steps.publish.outputs.sha }}"
           if git rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
             echo "::error::${tag} already exists. Not overwriting the package or the tag."
+            exit 1
+          fi
+          if [ -z "$sha" ] || [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error::${tag} belongs to the commit recorded in the published package, not ${GITHUB_SHA}."
+            echo "gh release create ${tag} --target ${sha:-<SHA>} --title \"EventContracts ${{ steps.version.outputs.version }}\""
             exit 1
           fi
           node tools/generate-contracts/resolve-package-version.js --notes > release-notes.md
           gh release create "$tag" \
             --title "EventContracts ${{ steps.version.outputs.version }}" \
             --notes-file release-notes.md \
-            --target "${GITHUB_SHA}"
+            --target "$sha"

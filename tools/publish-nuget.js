@@ -13,6 +13,7 @@
 
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { resolvePackageId } = require('./generate-contracts/defaults');
 
@@ -199,17 +200,68 @@ function versionIsListed(versions, version) {
 const ALREADY_PUBLISHED_EXIT = 2;
 
 /**
+ * The tag belongs to the commit recorded in the published package.
+ * CI creates it only when that commit is the current one.
  * @param {string} packageId
  * @param {string} version
+ * @param {string|null} [sha]
  * @returns {string}
  */
-function alreadyPublishedMessage(packageId, version) {
+function alreadyPublishedMessage(packageId, version, sha) {
   const tag = `eventcontracts/v${version}`;
-  return [
+  const target = sha || '<SHA>';
+  const lines = [
     `${packageId} ${version} is already published to GitHub Packages. Not overwriting.`,
-    `The next version is computed from the tag ${tag}. If that tag is missing, create it for the commit that published this package:`,
-    `gh release create ${tag} --target <SHA> --title "${packageId} ${version}"`
-  ].join('\n');
+    `The next version is computed from the tag ${tag}. That tag belongs to the commit recorded in the published package.`,
+    'Create it only for that commit. CI does this when the recorded commit is the current one, and refuses when it is not:',
+    `gh release create ${tag} --target ${target} --title "${packageId} ${version}"`
+  ];
+  if (!sha) {
+    lines.push('The package does not record a commit, so this job will not guess one.');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * @param {string} xml
+ * @returns {string|null}
+ */
+function commitFromNuspec(xml) {
+  const match = /<repository\b[^>]*\bcommit="([0-9a-fA-F]{7,40})"/i.exec(xml);
+  return match ? match[1].toLowerCase() : null;
+}
+
+/**
+ * A push failed because the version is already on the feed.
+ * @param {{ stderr?: Buffer|string, message?: string }} error
+ * @returns {boolean}
+ */
+function pushIsConflict(error) {
+  const stderr = error && error.stderr ? error.stderr.toString() : '';
+  const text = `${stderr}\n${error && error.message ? error.message : ''}`;
+  return /\b409\b|already exists/i.test(text);
+}
+
+/**
+ * @param {string} key
+ * @param {string} value
+ */
+function writeGithubOutput(key, value) {
+  if (!process.env.GITHUB_OUTPUT) {
+    return;
+  }
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+}
+
+/**
+ * @returns {string|null}
+ */
+function headCommit() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -280,9 +332,64 @@ async function assertGitHubVersionAvailable(owner, packageId, version, token) {
     return;
   }
   if (versionIsListed(versions, version)) {
-    console.error(`❌ ${alreadyPublishedMessage(packageId, version)}`);
-    process.exit(ALREADY_PUBLISHED_EXIT);
+    await exitAlreadyPublished(owner, packageId, version, token);
   }
+}
+
+/**
+ * Commit recorded in the published nupkg, when the feed will return it.
+ * @param {string} owner
+ * @param {string} packageId
+ * @param {string} version
+ * @param {string} token
+ * @returns {Promise<string|null>}
+ */
+async function publishedCommit(owner, packageId, version, token) {
+  const id = packageId.toLowerCase();
+  const url = `https://nuget.pkg.github.com/${encodeURIComponent(owner)}/download/${encodeURIComponent(id)}/${encodeURIComponent(version)}/${id}.${version}.nupkg`;
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${owner}:${token}`).toString('base64')}`,
+      'User-Agent': 'event-registry'
+    }
+  });
+  if (!response.ok) {
+    console.error(`Could not read the published package (${response.status}).`);
+    return null;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventcontracts-'));
+  try {
+    const nupkg = path.join(dir, 'package.nupkg');
+    fs.writeFileSync(nupkg, Buffer.from(await response.arrayBuffer()));
+    execFileSync('tar', ['-xf', nupkg, '-C', dir]);
+    const nuspecName = fs.readdirSync(dir).find(name => name.endsWith('.nuspec'));
+    if (!nuspecName) {
+      return null;
+    }
+    return commitFromNuspec(fs.readFileSync(path.join(dir, nuspecName), 'utf8'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Exit 2 so CI can tag the recorded commit, and only that commit.
+ * @param {string} owner
+ * @param {string} packageId
+ * @param {string} version
+ * @param {string} token
+ * @returns {Promise<never>}
+ */
+async function exitAlreadyPublished(owner, packageId, version, token) {
+  let sha = null;
+  try {
+    sha = await publishedCommit(owner, packageId, version, token);
+  } catch (error) {
+    console.error(`Could not read the commit from the published package: ${error.message}`);
+  }
+  console.error(`❌ ${alreadyPublishedMessage(packageId, version, sha)}`);
+  writeGithubOutput('sha', sha || '');
+  process.exit(ALREADY_PUBLISHED_EXIT);
 }
 
 function removeGitHubSource(sourceName) {
@@ -390,8 +497,20 @@ async function main() {
   
   // Pack
   console.log('\n📦 Creating NuGet package...');
-  const packCommand = `dotnet pack "${csprojPath}" --configuration Release --no-build -p:PackageVersion=${packageVersion} --output "${projectDir}"`;
-  exec(packCommand);
+  const commit = headCommit();
+  const packArgs = [
+    'pack', csprojPath,
+    '--configuration', 'Release',
+    '--no-build',
+    `-p:PackageVersion=${packageVersion}`,
+    '--output', projectDir
+  ];
+  if (commit) {
+    packArgs.push(`-p:RepositoryCommit=${commit}`);
+  } else {
+    console.error('Could not read HEAD. The package will not record a commit.');
+  }
+  execFileSync('dotnet', packArgs, { stdio: 'inherit' });
   
   const nupkgPath = path.join(projectDir, `${packageId}.${packageVersion}.nupkg`);
   if (!fs.existsSync(nupkgPath)) {
@@ -424,25 +543,40 @@ async function main() {
       if (!options.failIfExists) {
         pushArgs.push('--skip-duplicate');
       }
-      execFileSync('dotnet', pushArgs, { stdio: 'inherit' });
+      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'inherit', 'pipe'] });
     } else {
       console.log(`\n📤 Publishing to ${feedUrl}...`);
       const pushArgs = ['nuget', 'push', nupkgPath, '--api-key', apiKey, '--source', feedUrl];
       if (!options.failIfExists) {
         pushArgs.push('--skip-duplicate');
       }
-      execFileSync('dotnet', pushArgs, { stdio: 'inherit' });
+      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'inherit', 'pipe'] });
     }
     console.log(`\n✅ Successfully published ${packageId} ${packageVersion}`);
     console.log(`   Feed: ${feedUrl}`);
   } catch (error) {
-    console.error('\n❌ Failed to publish package');
-    if (options.failIfExists) {
-      console.error(alreadyPublishedMessage(packageId, packageVersion));
-    } else {
-      console.error('   Check your API key and feed URL');
+    const stderr = error.stderr ? error.stderr.toString() : '';
+    if (stderr) {
+      console.error(stderr.trimEnd());
     }
     removeGitHubSource(sourceName);
+    sourceName = null;
+    if (options.failIfExists && githubOwner) {
+      let listed = false;
+      try {
+        const versions = await githubPackageVersions(githubOwner, packageId, apiKey);
+        listed = versionIsListed(versions, packageVersion);
+      } catch (lookupError) {
+        console.error(`Could not list GitHub Packages versions: ${lookupError.message}`);
+      }
+      if (listed || pushIsConflict(error)) {
+        await exitAlreadyPublished(githubOwner, packageId, packageVersion, apiKey);
+      }
+    }
+    console.error('\n❌ Failed to publish package');
+    if (!options.failIfExists) {
+      console.error('   Check your API key and feed URL');
+    }
     process.exit(1);
   } finally {
     removeGitHubSource(sourceName);
@@ -459,7 +593,9 @@ if (require.main === module) {
 module.exports = {
   ALREADY_PUBLISHED_EXIT,
   alreadyPublishedMessage,
+  commitFromNuspec,
   ownerFromGitHubFeed,
+  pushIsConflict,
   versionIsListed,
   nextLink
 };

@@ -102,8 +102,8 @@ A new event version folder is a new schema, so it is a minor bump. The previous 
 On a push to `main`, after the sample tests pass, the publish job:
 
 1. Resolves the version from the tags. The checkout fetches tags.
-2. Publishes with `tools/publish-nuget.js`. If that version is already on GitHub Packages and the tag is missing, the job creates the tag instead of publishing again. If the tag already exists, the job fails and does not overwrite it.
-3. Creates the tag and GitHub Release only after the publish succeeds, or when recovering the missing tag.
+2. Publishes with `tools/publish-nuget.js`. The package records the commit it was packed from. If that version is already on GitHub Packages, the job exits `2`. It then creates the missing tag only when the recorded commit is the current one. A later commit is not tagged. If the tag already exists, the job fails and does not overwrite it.
+3. Creates the tag and GitHub Release after a new publish, or when recovering the missing tag for this same commit.
 
 The publish job is the only job with `contents: write` and `packages: write`. A concurrency group runs one publish at a time. `workflow_dispatch` builds and packs, and does not publish.
 
@@ -180,15 +180,15 @@ var order = new OrderCreated(
 
 ### Package already published, tag missing
 
-NuGet and GitHub Packages both refuse to overwrite a version. If the package publish succeeded and the tag step did not, later runs keep resolving the same version, because the tag is what advances it. CI then exits `2` and creates the missing tag for the current commit.
+NuGet and GitHub Packages both refuse to overwrite a version. If the package publish succeeded and the tag step did not, later runs keep resolving the same version, because the tag is what advances it.
 
-To do that by hand for the commit that published the package:
+The published package records the commit it was packed from. CI exits `2` and creates `eventcontracts/vX.Y.Z` only when that commit is the current one. If `main` has moved, CI fails and does not tag the later commit. Create the tag for the recorded commit:
 
 ```bash
 gh release create eventcontracts/v2.0.0 --target <SHA> --title "EventContracts 2.0.0"
 ```
 
-Publishing a different version by hand does not repair the missing tag. `2.0.0` in the example is the baseline. Use the version named in the error.
+The error names that SHA when the package contains it. Publishing a different version by hand does not repair the missing tag. `2.0.0` in the example is the baseline. Use the version named in the error.
 
 ### Authentication Failed
 
