@@ -6,7 +6,7 @@ namespace {{namespace}};
 /// The structured form of the CloudEvents envelope: one JSON document with the attributes
 /// and the payload as <c>data</c>. It matches <c>envelope/v1/envelope.schema.json</c> in the registry.
 /// On the wire, publishers send the attributes as headers (see <see cref="CloudEventsHeaders"/>)
-/// and the body is only the payload. Use this type for documentation, HTTP and tests.
+/// next to the payload. Use this type for documentation, HTTP and tests.
 /// </summary>
 /// <typeparam name="T">A generated event contract.</typeparam>
 public sealed record EventEnvelope<T>(

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using EventContracts;
 using EventRegistry.Sample;
 using EventRegistry.Sample.Consumers;
@@ -17,6 +18,10 @@ namespace EventRegistry.Sample.Tests;
 public class CloudEventsHeadersTests
 {
     const string Source = "/services/orders-service";
+
+    static readonly Regex Rfc3339Utc = new(
+        @"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?Z$",
+        RegexOptions.CultureInvariant);
 
     [Fact]
     public void Contracts_carry_the_type_of_their_registry_folder()
@@ -49,6 +54,38 @@ public class CloudEventsHeadersTests
         Assert.NotNull(attributes.Time);
         Assert.InRange(attributes.Time.Value, before, DateTimeOffset.UtcNow.AddSeconds(1));
         Assert.NotNull(attributes.CorrelationId);
+    }
+
+    [Fact]
+    public async Task The_raw_time_header_is_RFC_3339_in_UTC()
+    {
+        var message = OrderSamples.LoadV1();
+        await using var provider = CreateHarness(out _);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+
+        await harness.Bus.Publish(message);
+        Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
+
+        var consumed = harness.Consumed.Select<V1.OrderCreated>().Single();
+        Assert.True(consumed.Context.Headers.TryGetHeader(CloudEventsHeaders.Time, out var raw));
+        var time = Assert.IsType<string>(raw);
+
+        Assert.Matches(Rfc3339Utc, time);
+        Assert.True(DateTimeOffset.TryParseExact(
+            time, "yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _));
+    }
+
+    [Theory]
+    [InlineData("2026-12-11T10:15:30.123Z", true)]
+    [InlineData("2026-12-11T10:15:30Z", true)]
+    [InlineData("2026-12-11 10:15:30Z", false)]
+    [InlineData("2026-12-11T10:15:30", false)]
+    [InlineData("12/11/2026 10:15:30", false)]
+    [InlineData("yesterday", false)]
+    public void The_RFC_3339_pattern_rejects_malformed_times(string value, bool expected)
+    {
+        Assert.Equal(expected, Rfc3339Utc.IsMatch(value));
     }
 
     [Fact]

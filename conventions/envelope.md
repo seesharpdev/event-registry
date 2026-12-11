@@ -1,10 +1,10 @@
 # Event Envelope
 
-Every event carries a small set of attributes next to its payload: who sent it, what it is, when, and which flow it belongs to. The registry uses the [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) attribute names for them.
+Every event carries a small set of attributes next to its payload: who sent it, what it is, when, and which flow it belongs to. The registry uses the [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) attribute names for them, and the `cloudEvents_` header names of the [AMQP protocol binding](https://github.com/cloudevents/spec/blob/main/cloudevents/bindings/amqp-protocol-binding.md) on the spec's main branch. The v1.0.2 text of that binding only lists the `cloudEvents:` prefix. The main branch also allows `cloudEvents_`, and prefers it.
 
 ## Decision
 
-- **The envelope is the CloudEvents attribute set, sent as message headers** (CloudEvents binary content mode). The message body is only the event payload.
+- **The envelope is the CloudEvents attribute set, sent as message headers.** The event payload is the message that MassTransit serializes. These are CloudEvents-style headers on MassTransit's own envelope. They are not a CloudEvents binary-mode message as the AMQP binding defines it: the AMQP `content-type` stays MassTransit's (`application/vnd.masstransit+json`), and `datacontenttype` is sent as the header `cloudEvents_datacontenttype` where the binding would map it to `content-type`.
 - **Event schemas do not change.** `schema.json` describes the payload, which CloudEvents calls `data`. No schema repeats `id`, `source`, `type`, `time` or `correlationId`.
 - **The structured form is for documentation.** `envelope/v1/envelope.schema.json` describes the same attributes as one JSON document with the payload under `data`. The event catalog and the docs use it for example payloads. It is not what travels on the wire.
 
@@ -118,6 +118,7 @@ Two details that the sample's tests pin down:
 
 ## Rollout
 
+- **Only publish is covered.** The observer is a publish observer, so `Publish` carries the attributes. `Send` and request/response messages get no headers, and `CloudEventAttributes.From` returns `null` for them. The registry's events are published, so this is not a gap for them. Do not rely on the headers for a command sent to one endpoint.
 - Add the observer to a publisher, then read the attributes in consumers. `CloudEventAttributes.From` returns `null` when a message has none, so consumers treat the attributes as optional until every publisher sends them.
 - The envelope is versioned by the CloudEvents `specversion`. The registry's mapping in this document changes with a note in [governance.md](governance.md).
 

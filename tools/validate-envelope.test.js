@@ -191,21 +191,71 @@ test('an example that does not match the event schema fails as data', () => {
   expect(result.errors.some(message => message.includes('as data of orders.OrderCreated.v1'))).toBe(true);
 });
 
-test('the envelope schema rejects a missing required attribute and an unknown attribute', () => {
-  const validate = compileEnvelopeSchema(repositoryRoot);
-  const valid = buildEnvelope(
+const REQUIRED_ATTRIBUTES = ['specversion', 'id', 'source', 'type', 'time', 'datacontenttype', 'data'];
+
+function validEnvelope() {
+  return buildEnvelope(
     { domain: 'orders', eventName: 'OrderCreated', version: 'v1', owner: 'orders-service' },
     { orderId: 'x' }
   );
+}
+
+test.each(REQUIRED_ATTRIBUTES)('the envelope schema rejects an envelope without %s', attribute => {
+  const validate = compileEnvelopeSchema(repositoryRoot);
+  const envelope = validEnvelope();
+  expect(validate(envelope)).toBe(true);
+
+  delete envelope[attribute];
+
+  expect(validate(envelope)).toBe(false);
+  expect((validate.errors || []).some(error => error.keyword === 'required'
+    && error.params.missingProperty === attribute)).toBe(true);
+});
+
+test('the envelope schema requires exactly the attributes CloudEvents requires, plus the ones the registry fixes', () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'envelope', 'v1', 'envelope.schema.json'), 'utf8'));
+
+  expect([...schema.required].sort()).toEqual([...REQUIRED_ATTRIBUTES].sort());
+});
+
+test('the envelope schema accepts an envelope without the optional attributes', () => {
+  const validate = compileEnvelopeSchema(repositoryRoot);
+  const envelope = validEnvelope();
+  delete envelope.correlationid;
+  delete envelope.traceparent;
+
+  expect(validate(envelope)).toBe(true);
+});
+
+test('tracestate is only valid together with traceparent', () => {
+  const validate = compileEnvelopeSchema(repositoryRoot);
+  const traceparent = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+
+  const both = { ...validEnvelope(), traceparent, tracestate: 'vendor=value' };
+  expect(validate(both)).toBe(true);
+
+  const withoutTraceparent = { ...validEnvelope(), tracestate: 'vendor=value' };
+  delete withoutTraceparent.traceparent;
+  expect(validate(withoutTraceparent)).toBe(false);
+  expect((validate.errors || []).some(error => error.keyword === 'dependentRequired'
+    && error.params.missingProperty === 'traceparent')).toBe(true);
+
+  const traceparentOnly = { ...validEnvelope(), traceparent };
+  expect(validate(traceparentOnly)).toBe(true);
+});
+
+test('the envelope schema rejects an unknown attribute and malformed values', () => {
+  const validate = compileEnvelopeSchema(repositoryRoot);
+  const valid = validEnvelope();
   expect(validate(valid)).toBe(true);
 
-  const { time, ...withoutTime } = valid;
-  expect(validate(withoutTime)).toBe(false);
   expect(validate({ ...valid, correlationId: 'camelCase is not a CloudEvents attribute name' })).toBe(false);
   expect(validate({ ...valid, specversion: '0.3' })).toBe(false);
   expect(validate({ ...valid, correlationid: 'not-a-uuid' })).toBe(false);
   expect(validate({ ...valid, traceparent: 'not-a-traceparent' })).toBe(false);
   expect(validate({ ...valid, id: 'not-a-uuid' })).toBe(false);
+  expect(validate({ ...valid, time: 'yesterday' })).toBe(false);
+  expect(validate({ ...valid, source: 'orders-service' })).toBe(false);
 });
 
 test('a missing envelope schema is reported, not thrown, by the whole-registry check', () => {

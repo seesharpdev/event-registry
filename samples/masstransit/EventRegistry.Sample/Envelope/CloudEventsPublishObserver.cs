@@ -13,7 +13,8 @@ public sealed record CloudEventsOptions(string Source);
 
 /// <summary>
 /// Stamps the CloudEvents attributes on every registry contract as message headers
-/// (CloudEvents binary mode). The body stays the bare payload.
+/// next to the payload, on MassTransit's own envelope. Only <c>Publish</c> is covered:
+/// <c>Send</c> and request/response messages get no headers.
 /// A message that is not a registry contract, such as a MassTransit fault, is left alone.
 /// </summary>
 /// <remarks>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "EventEnvelope",
-  "description": "Structured form of the CloudEvents 1.0 envelope used by the event registry. On the wire the attributes travel as message headers and the body is only the event payload (see conventions/envelope.md). This schema describes the same attributes as one JSON document, for documentation and the event catalog.",
+  "description": "Structured form of the CloudEvents 1.0 envelope used by the event registry. On the wire the attributes travel as message headers next to the event payload, on MassTransit's own envelope (see conventions/envelope.md). This schema describes the same attributes as one JSON document, for documentation and the event catalog.",
   "type": "object",
   "properties": {
     "specversion": {
@@ -62,5 +62,8 @@
     }
   },
   "required": ["specversion", "id", "source", "type", "time", "datacontenttype", "data"],
+  "dependentRequired": {
+    "tracestate": ["traceparent"]
+  },
   "additionalProperties": false
 }

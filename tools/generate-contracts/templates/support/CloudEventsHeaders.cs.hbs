@@ -2,8 +2,10 @@ namespace {{namespace}};
 
 /// <summary>
 /// Message header names for the CloudEvents attributes of an event.
-/// The attributes travel as headers and the message body is only the event payload
-/// (CloudEvents binary content mode, with the <c>cloudEvents_</c> prefix of the AMQP binding).
+/// The attributes travel as headers next to the event payload, on MassTransit's own envelope.
+/// They use the <c>cloudEvents_</c> prefix of the CloudEvents AMQP binding, but they are not a
+/// binary-mode message: the AMQP <c>content-type</c> stays MassTransit's, and
+/// <c>datacontenttype</c> is sent as a header.
 /// </summary>
 public static class CloudEventsHeaders
 {

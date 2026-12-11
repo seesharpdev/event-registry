@@ -68,7 +68,7 @@ Versions are folders (`v1`, `v2`). Additive changes stay in the same version. Br
 
 ## Event envelope
 
-Every event carries the CloudEvents 1.0 attributes (`id`, `source`, `type`, `time`, `correlationid`, `traceparent`) as message headers. The message body is only the payload, so event schemas stay as they are. `type` is `{domain}.{EventName}.{version}`, for example `orders.OrderCreated.v1`, the same as the routing key. `source` is `/services/{owner}`. The generated contracts carry their `type` as `[EventType("orders.OrderCreated.v1")]`, and the MassTransit sample stamps and reads the headers.
+Every event carries the CloudEvents 1.0 attributes (`id`, `source`, `type`, `time`, `correlationid`, `traceparent`) as message headers on MassTransit's own envelope. The event payload is the message, so event schemas stay as they are. `type` is `{domain}.{EventName}.{version}`, for example `orders.OrderCreated.v1`, the same as the routing key. `source` is `/services/{owner}`. The generated contracts carry their `type` as `[EventType("orders.OrderCreated.v1")]`, and the MassTransit sample stamps and reads the headers.
 
 `envelope/v1/envelope.schema.json` describes the same attributes as one JSON document, for docs and catalog examples. `npm run validate-envelope` wraps every example in it and checks `type`, `source` and `data`. See [conventions/envelope.md](conventions/envelope.md).
 
