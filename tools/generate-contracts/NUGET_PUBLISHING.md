@@ -90,10 +90,12 @@ The next version is the latest `eventcontracts/vX.Y.Z` tag plus one bump. With n
 |---|---|
 | Breaking schema change, or a schema file removed | major (`2.0.0` → `3.0.0`) |
 | New schema, or a compatible edit of an existing schema | minor (`2.0.0` → `2.1.0`) |
-| Any other diff | patch (`2.0.0` → `2.0.1`) |
-| No diff | do not publish |
+| Any other change under `events/`, `tools/generate-contracts/`, or `tools/publish-nuget.js` | patch (`2.0.0` → `2.0.1`) |
+| Docs, workflows, dependency updates, or no diff | do not publish |
 
 A new event version folder is a new schema, so it is a minor bump. The previous schema version stays in the package. An in-place break of a published schema still fails the compatibility check before merge.
+
+That path list is `RELEASE_PATHS` in [resolve-package-version.js](resolve-package-version.js). Workflow path filters decide whether CI runs. They do not decide the release. With no tag yet, the first push still publishes the baseline.
 
 `node tools/generate-contracts/resolve-package-version.js` prints the decision as JSON. `--notes` prints the GitHub Release body.
 

@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  # MassTransit 9+ is commercial. Minor and patch updates on 8.x still open.
+  - package-ecosystem: nuget
+    directory: /samples/masstransit
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: MassTransit
+        update-types:
+          - version-update:semver-major
+      - dependency-name: MassTransit.*
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday

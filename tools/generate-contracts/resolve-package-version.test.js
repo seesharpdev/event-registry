@@ -24,10 +24,14 @@ function makeRepo() {
   return dir;
 }
 
-function writeSchema(dir, relativePath, schema) {
+function writeRepoFile(dir, relativePath, contents) {
   const filePath = path.join(dir, ...relativePath.split('/'));
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(schema, null, 2)}\n`);
+  fs.writeFileSync(filePath, contents);
+}
+
+function writeSchema(dir, relativePath, schema) {
+  writeRepoFile(dir, relativePath, `${JSON.stringify(schema, null, 2)}\n`);
 }
 
 function commitAll(dir, message) {
@@ -191,17 +195,94 @@ test('removing a required field is a major bump', () => {
   }
 });
 
-test('a non-schema change is a patch and the highest tag wins', () => {
+test('a docs-only change does not publish', () => {
+  const dir = makeRepo();
+  try {
+    tagBaseline(dir);
+    writeRepoFile(dir, 'README.md', 'notes\n');
+    commitAll(dir, 'docs');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.publish).toBe(false);
+    expect(result.bump).toBe('none');
+    expect(result.version).toBe('2.0.0');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a workflow-only change does not publish', () => {
+  const dir = makeRepo();
+  try {
+    tagBaseline(dir);
+    writeRepoFile(dir, '.github/workflows/contract-generation.yml', 'name: test\n');
+    commitAll(dir, 'workflow');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.publish).toBe(false);
+    expect(result.bump).toBe('none');
+    expect(result.version).toBe('2.0.0');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a generator change is a patch and the highest tag wins', () => {
   const dir = makeRepo();
   try {
     tagBaseline(dir);
     git(dir, ['tag', 'eventcontracts/v2.4.1']);
-    fs.writeFileSync(path.join(dir, 'README.md'), 'notes\n');
-    commitAll(dir, 'docs');
+    writeRepoFile(dir, 'tools/generate-contracts/note.txt', 'generator\n');
+    commitAll(dir, 'generator');
     const result = resolvePackageVersion({ repoRoot: dir });
     expect(result.previous).toBe('2.4.1');
     expect(result.bump).toBe('patch');
     expect(result.version).toBe('2.4.2');
+    expect(result.publish).toBe(true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a publish-script change is a patch', () => {
+  const dir = makeRepo();
+  try {
+    tagBaseline(dir);
+    writeRepoFile(dir, 'tools/publish-nuget.js', 'console.log("publish");\n');
+    commitAll(dir, 'publish script');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.bump).toBe('patch');
+    expect(result.version).toBe('2.0.1');
+    expect(result.publish).toBe(true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a publish-script test change does not publish', () => {
+  const dir = makeRepo();
+  try {
+    tagBaseline(dir);
+    writeRepoFile(dir, 'tools/publish-nuget.test.js', 'test("x", () => {});\n');
+    commitAll(dir, 'publish tests');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.publish).toBe(false);
+    expect(result.bump).toBe('none');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event metadata is a patch', () => {
+  const dir = makeRepo();
+  try {
+    tagBaseline(dir);
+    writeRepoFile(dir, 'events/orders/OrderCreated/v1/metadata.json', '{}\n');
+    commitAll(dir, 'metadata');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.bump).toBe('patch');
+    expect(result.version).toBe('2.0.1');
+    expect(result.publish).toBe(true);
+    expect(result.added).toEqual([]);
+    expect(result.nonBreaking).toEqual([]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

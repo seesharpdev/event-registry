@@ -5,9 +5,10 @@
  *
  * The released version is the latest eventcontracts/vX.Y.Z tag.
  * version.props is only the baseline used when that tag does not exist yet.
- * The next version adds one bump from the schema diff since that tag:
+ * The next version adds one bump from the diff since that tag:
  * breaking change or removed schema → major, additive schema change → minor,
- * any other diff → patch, empty diff → do not publish.
+ * any other change under events/, tools/generate-contracts/, or
+ * tools/publish-nuget.js → patch. Anything else does not publish.
  */
 
 const fs = require('fs');
@@ -19,6 +20,14 @@ const { isExcludedFixture, repositoryRoot } = require('../validate-schema-helper
 const TAG_PREFIX = 'eventcontracts/v';
 const SCHEMA_PATH = /^events\/[^/]+\/[^/]+\/v\d+\/schema\.json$/;
 const PRERELEASE_LABEL = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/;
+
+// The only paths that can publish a new EventContracts version.
+// A directory entry matches by prefix. The publish script is an exact path.
+const RELEASE_PATHS = [
+  'events/',
+  'tools/generate-contracts/',
+  'tools/publish-nuget.js'
+];
 
 /**
  * @returns {string}
@@ -101,6 +110,17 @@ function classifyDiff(diff) {
 function isProductionSchema(relativePath) {
   const normalized = relativePath.replace(/\\/g, '/');
   return SCHEMA_PATH.test(normalized) && !isExcludedFixture(normalized);
+}
+
+/**
+ * @param {string} relativePath
+ * @returns {boolean}
+ */
+function pathAffectsRelease(relativePath) {
+  const normalized = relativePath.replace(/\\/g, '/');
+  return RELEASE_PATHS.some(entry => (
+    entry.endsWith('/') ? normalized.startsWith(entry) : normalized === entry
+  ));
 }
 
 /**
@@ -213,7 +233,7 @@ function diffSinceTag(repoRoot, tag) {
     nonBreaking,
     added,
     removed,
-    otherChanged: paths.length > 0
+    otherChanged: paths.some(pathAffectsRelease)
   };
 }
 
@@ -320,11 +340,11 @@ function renderNotes(result) {
   }));
 
   if (result.bump === 'patch') {
-    lines.push('No schema bump. Publishing a patch for the other changes since the last tag.');
+    lines.push('No schema bump. Publishing a patch for changes under events/, tools/generate-contracts/, or tools/publish-nuget.js.');
     lines.push('');
   }
   if (result.bump === 'none') {
-    lines.push('No changes since the last tag.');
+    lines.push('No release changes since the last tag.');
     lines.push('');
   }
 
