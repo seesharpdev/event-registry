@@ -12,6 +12,7 @@
     "generate": "node generate-contracts/dotnet-generator.js --output ../generated/dotnet",
     "generate-consumers": "node generate-consumers/consumer-generator.js --output ../generated",
     "generate-consumers-all": "node generate-consumers/consumer-generator.js --output ../generated --all-services",
+    "catalog": "node generate-catalog/catalog-generator.js --output ../generated/catalog",
     "publish-nuget": "node publish-nuget.js --output ../generated/dotnet",
     "publish-nuget-dry-run": "node publish-nuget.js --output ../generated/dotnet --dry-run",
     "test": "jest"

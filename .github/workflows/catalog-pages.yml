@@ -1,0 +1,79 @@
+# Builds the event catalog and publishes it to GitHub Pages.
+# Pull requests build and test only. A push to main deploys.
+
+name: Event catalog
+
+on:
+  pull_request:
+    paths:
+      - 'events/**'
+      - 'tools/generate-catalog/**'
+      - 'tools/validate-schema-helpers.js'
+      - 'tools/package.json'
+      - 'package.json'
+      - '.github/workflows/catalog-pages.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'events/**'
+      - 'tools/generate-catalog/**'
+      - 'tools/validate-schema-helpers.js'
+      - 'tools/package.json'
+      - 'package.json'
+      - '.github/workflows/catalog-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: event-catalog
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build catalog
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Install dependencies
+        working-directory: tools
+        run: npm install
+
+      - name: Test catalog
+        working-directory: tools
+        run: npm test -- generate-catalog/catalog-generator.test.js
+
+      - name: Generate catalog
+        run: node tools/generate-catalog/catalog-generator.js --output generated/catalog
+
+      - name: Upload catalog
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: generated/catalog
+
+  deploy:
+    name: Deploy catalog
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

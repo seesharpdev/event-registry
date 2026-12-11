@@ -144,7 +144,9 @@ event-registry/
 | billing | InvoiceIssued |
 | shipping | ShipmentDispatched |
 
-`events/test/InvalidTestEvent` is a negative fixture. Validation skips it.
+`events/test/InvalidTestEvent` is a negative fixture. Validation skips it. The catalog skips it too.
+
+The catalog at https://seesharpdev.github.io/event-registry/ lists every version with its status, producer, and consumers, and links to the schema and examples. `npm run catalog` writes that site to `generated/catalog/`.
 
 ## Roadmap
 
