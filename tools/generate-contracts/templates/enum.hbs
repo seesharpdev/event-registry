@@ -5,8 +5,14 @@
 {{/if}}
 public enum {{enumName}}
 {
+    /// <summary>
+    /// Unset value.
+    /// </summary>
     None = 0,
 {{#each members}}
+    /// <summary>
+    /// {{description}}
+    /// </summary>
     {{name}}{{#unless @last}},{{/unless}}
 {{/each}}
 }

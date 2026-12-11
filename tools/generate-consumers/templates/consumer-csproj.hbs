@@ -17,13 +17,14 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     
     <!-- Generated contracts when present, otherwise the NuGet package.
-         npm run generate writes the project under generated/dotnet. -->
-    <ProjectReference Include="../{{contractsPackageId}}/{{contractsPackageId}}.csproj"
-                      Condition="Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+         npm run generate writes the project under generated/dotnet.
+         That path wins over a stale generated/EventContracts folder. -->
     <ProjectReference Include="../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj"
-                      Condition="!Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+                      Condition="Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+    <ProjectReference Include="../{{contractsPackageId}}/{{contractsPackageId}}.csproj"
+                      Condition="!Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
     <PackageReference Include="{{contractsPackageId}}" Version="{{contractsPackageVersion}}"
-                      Condition="!Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND !Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+                      Condition="!Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND !Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
   </ItemGroup>
 
 </Project>
