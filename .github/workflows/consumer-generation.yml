@@ -51,6 +51,16 @@ jobs:
         run: |
           node tools/generate-consumers/consumer-generator.js --output ./generated --all-services
 
+      - name: Check generated consumer versions
+        run: |
+          consumer=generated/billing-service/Consumers/OrderCreatedConsumer.cs
+          if [ ! -f "$consumer" ]; then
+            echo "Missing $consumer"
+            exit 1
+          fi
+          grep -q 'IConsumer<V1.OrderCreated>' "$consumer"
+          grep -q 'IConsumer<V2.OrderCreated>' "$consumer"
+
       - name: Build generated consumers
         run: |
           mapfile -t projects < <(find generated -mindepth 2 -maxdepth 2 -name '*.Consumers.csproj' | sort)

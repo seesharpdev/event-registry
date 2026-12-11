@@ -99,6 +99,18 @@ function toCSharpClassName(eventName) {
 }
 
 /**
+ * Escape text placed in an XML documentation comment.
+ * @param {string} value
+ * @returns {string}
+ */
+function xmlText(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
  * Convert enum value to C# enum member name
  * @param {string} value - Enum value from schema
  * @returns {string} C# enum member name (PascalCase)
@@ -231,7 +243,7 @@ function extractEnum(property, propertyName) {
   const members = property.enum.map(value => ({
     name: toCSharpEnumMemberName(value),
     value: value,
-    description: '' // Could extract from schema if available
+    description: `Schema value ${xmlText(value)}.`
   }));
 
   return {

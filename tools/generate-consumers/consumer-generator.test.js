@@ -1,7 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
 const { generateAllContracts } = require('../generate-contracts/dotnet-generator');
 const {
@@ -58,7 +58,8 @@ test('generated consumer project uses the contracts package version from default
     const readme = fs.readFileSync(path.join(outputDir, 'billing-service', 'README.md'), 'utf8');
 
     expect(csproj).toContain(reference);
-    expect(csproj).toContain(`../${DEFAULT_NAMESPACE}/${DEFAULT_NAMESPACE}.csproj`);
+    expect(csproj.indexOf(`../dotnet/${DEFAULT_NAMESPACE}/${DEFAULT_NAMESPACE}.csproj`))
+      .toBeLessThan(csproj.indexOf(`../${DEFAULT_NAMESPACE}/${DEFAULT_NAMESPACE}.csproj`));
     expect(readme).toContain(
       `<PackageReference Include="${DEFAULT_NAMESPACE}" Version="${DEFAULT_PACKAGE_VERSION}" />`
     );
@@ -220,11 +221,13 @@ test('a service name that leaves the output directory is rejected', () => {
   }
 });
 
-test('all-services removes a project when every version is retired', () => {
+test('all-services keeps hand-written files when every version is retired', () => {
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
   const templates = initializeTemplates();
   const options = { output: outputDir, allServices: true };
   const serviceDir = path.join(outputDir, 'billing-service');
+  const helperPath = path.join(serviceDir, 'Consumers', 'Helper.cs');
+  const notesPath = path.join(serviceDir, 'NOTES.md');
   const active = {
     ...fakeEvent('v1', 'active'),
     metadata: { status: 'active', consumers: ['billing-service'] }
@@ -237,10 +240,85 @@ test('all-services removes a project when every version is retired', () => {
   try {
     generateConsumers(options, [active], templates);
     expect(fs.existsSync(path.join(serviceDir, 'BillingService.Consumers.csproj'))).toBe(true);
-    fs.writeFileSync(path.join(serviceDir, 'Consumers', 'Helper.cs'), 'hand-written helper');
+    fs.writeFileSync(helperPath, 'hand-written helper');
+    fs.writeFileSync(notesPath, 'keep me');
 
     generateConsumers(options, [retired], templates);
-    expect(fs.existsSync(serviceDir)).toBe(false);
+    expect(fs.existsSync(path.join(serviceDir, 'BillingService.Consumers.csproj'))).toBe(false);
+    expect(fs.existsSync(path.join(
+      serviceDir,
+      'Consumers',
+      'OrderCreatedConsumer.cs'
+    ))).toBe(false);
+    expect(fs.readFileSync(helperPath, 'utf8')).toBe('hand-written helper');
+    expect(fs.readFileSync(notesPath, 'utf8')).toBe('keep me');
+
+    expect(removeConsumerProject(outputDir, 'billing-service')).toBe(false);
+    expect(fs.readFileSync(helperPath, 'utf8')).toBe('hand-written helper');
+    expect(fs.readFileSync(notesPath, 'utf8')).toBe('keep me');
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test('a consumer class documents the event rather than one version', () => {
+  const [group] = groupEventsByName([
+    fakeEvent('v1', 'active', { description: 'Version one only.' }),
+    fakeEvent('v2', 'active', { description: 'Version two replaced the total.' })
+  ]);
+  const code = generateConsumer(group, 'BillingService.Consumers', initializeTemplates());
+
+  expect(code).toContain('Consumes OrderCreated events.');
+  expect(code).not.toContain('Version two replaced the total.');
+});
+
+test('a version folder that is not numeric is rejected', () => {
+  expect(() => groupEventsByName([
+    fakeEvent('vNaN', 'active'),
+    fakeEvent('v2', 'active')
+  ])).toThrow(/numeric version/);
+});
+
+test('a symlinked service folder outside the output directory is rejected', () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
+  const link = path.join(outputDir, 'linked-service');
+
+  try {
+    fs.symlinkSync(outside, link, 'junction');
+    expect(() => generateForService(
+      'linked-service',
+      [fakeEvent('v1', 'active')],
+      { output: outputDir },
+      initializeTemplates()
+    )).toThrow(/strictly inside/);
+    expect(fs.readdirSync(outside)).toEqual([]);
+  } finally {
+    try {
+      fs.rmdirSync(link);
+    } catch {
+      // The link was not created.
+    }
+    fs.rmSync(outputDir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('a service name that is not a child prints one line', () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
+
+  try {
+    const result = spawnSync(process.execPath, [
+      generator,
+      '--output',
+      outputDir,
+      '--service',
+      '.'
+    ], { encoding: 'utf8' });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/strictly inside/);
+    expect(result.stderr).not.toMatch(/\n\s+at /);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
   }
