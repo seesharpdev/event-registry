@@ -3,7 +3,7 @@ const os = require('os');
 const path = require('path');
 const { eventsDirectory, findAllSchemas, loadJsonFile, parseEventPath } = require('../validate-schema-helpers');
 const { toCSharpNamespace } = require('./type-mapper');
-const { DEFAULT_PACKAGE_VERSION } = require('./defaults');
+const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('./defaults');
 const {
   assertProjectInsideOutput,
   clearGeneratedSources,
@@ -70,15 +70,15 @@ test('OrderCreated v1 and v2 generate distinct compiling types', () => {
   expect(v2.success).toBe(true);
   expect(path.resolve(v1.outputPath).toLowerCase())
     .not.toBe(path.resolve(v2.outputPath).toLowerCase());
-  expect(v1.namespace).toBe('EventContracts.Orders.V1');
-  expect(v2.namespace).toBe('EventContracts.Orders.V2');
+  expect(v1.namespace).toBe(`${DEFAULT_NAMESPACE}.Orders.V1`);
+  expect(v2.namespace).toBe(`${DEFAULT_NAMESPACE}.Orders.V2`);
   expect(v1.version).toBe('v1');
   expect(v2.version).toBe('v2');
 
   const v1Code = fs.readFileSync(v1.outputPath, 'utf8');
   const v2Code = fs.readFileSync(v2.outputPath, 'utf8');
-  expect(v1Code).toContain('namespace EventContracts.Orders.V1;');
-  expect(v2Code).toContain('namespace EventContracts.Orders.V2;');
+  expect(v1Code).toContain(`namespace ${DEFAULT_NAMESPACE}.Orders.V1;`);
+  expect(v2Code).toContain(`namespace ${DEFAULT_NAMESPACE}.Orders.V2;`);
   expect(v1Code).toContain('public record OrderCreated(');
   expect(v2Code).toContain('public record OrderCreated(');
   expect(v1Code).not.toContain('ShippingAddress');
@@ -88,8 +88,8 @@ test('OrderCreated v1 and v2 generate distinct compiling types', () => {
 });
 
 test('a custom base namespace still keeps the schema version', () => {
-  expect(toCSharpNamespace('orders', 'EventContracts', 'v1')).toBe('EventContracts.Orders.V1');
-  expect(toCSharpNamespace('orders', 'EventContracts', 'v2')).toBe('EventContracts.Orders.V2');
+  expect(toCSharpNamespace('orders', DEFAULT_NAMESPACE, 'v1')).toBe(`${DEFAULT_NAMESPACE}.Orders.V1`);
+  expect(toCSharpNamespace('orders', DEFAULT_NAMESPACE, 'v2')).toBe(`${DEFAULT_NAMESPACE}.Orders.V2`);
   expect(toCSharpNamespace('billing', 'Acme.Events', 'v1')).toBe('Acme.Events.Billing.V1');
 
   const outputDir = tempOutputDir();
@@ -100,16 +100,16 @@ test('a custom base namespace still keeps the schema version', () => {
 });
 
 test('clearGeneratedSources removes only version folders', () => {
-  const projectDir = path.join(tempOutputDir(), 'EventContracts');
+  const projectDir = path.join(tempOutputDir(), DEFAULT_NAMESPACE);
   const generated = path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs');
   const handwritten = path.join(projectDir, 'Orders', 'Notes.cs');
-  const binFile = path.join(projectDir, 'bin', 'Debug', 'EventContracts.dll');
+  const binFile = path.join(projectDir, 'bin', 'Debug', `${DEFAULT_NAMESPACE}.dll`);
   fs.mkdirSync(path.dirname(generated), { recursive: true });
   fs.mkdirSync(path.dirname(binFile), { recursive: true });
   fs.writeFileSync(generated, 'generated');
   fs.writeFileSync(handwritten, 'hand written');
   fs.writeFileSync(binFile, 'dll');
-  fs.writeFileSync(path.join(projectDir, 'EventContracts.csproj'), '<Project />');
+  fs.writeFileSync(path.join(projectDir, `${DEFAULT_NAMESPACE}.csproj`), '<Project />');
 
   clearGeneratedSources(projectDir);
 
@@ -117,7 +117,7 @@ test('clearGeneratedSources removes only version folders', () => {
   expect(fs.existsSync(path.join(projectDir, 'Orders', 'V1'))).toBe(false);
   expect(fs.readFileSync(handwritten, 'utf8')).toBe('hand written');
   expect(fs.existsSync(binFile)).toBe(true);
-  expect(fs.existsSync(path.join(projectDir, 'EventContracts.csproj'))).toBe(true);
+  expect(fs.existsSync(path.join(projectDir, `${DEFAULT_NAMESPACE}.csproj`))).toBe(true);
 });
 
 test('the project folder must sit strictly inside the output folder', () => {
@@ -125,7 +125,7 @@ test('the project folder must sit strictly inside the output folder', () => {
   expect(() => assertProjectInsideOutput(outputDir, outputDir)).toThrow(/strictly inside/);
   expect(() => assertProjectInsideOutput(outputDir, path.resolve(outputDir, '..', 'sibling')))
     .toThrow(/strictly inside/);
-  expect(() => assertProjectInsideOutput(outputDir, path.join(outputDir, 'EventContracts')))
+  expect(() => assertProjectInsideOutput(outputDir, path.join(outputDir, DEFAULT_NAMESPACE)))
     .not.toThrow();
 });
 
@@ -152,7 +152,7 @@ test('a namespace that escapes the output folder is refused', () => {
 
 test('regeneration keeps hand-written files and writes both OrderCreated versions', () => {
   const outputDir = tempOutputDir();
-  const projectDir = path.join(outputDir, 'EventContracts');
+  const projectDir = path.join(outputDir, DEFAULT_NAMESPACE);
   const handwritten = path.join(projectDir, 'Orders', 'Notes.cs');
   fs.mkdirSync(path.dirname(handwritten), { recursive: true });
   fs.writeFileSync(handwritten, 'hand written');
@@ -161,7 +161,7 @@ test('regeneration keeps hand-written files and writes both OrderCreated version
 
   expect(ok).toBe(true);
   expect(fs.readFileSync(handwritten, 'utf8')).toBe('hand written');
-  expect(fs.readFileSync(path.join(projectDir, 'EventContracts.csproj'), 'utf8'))
+  expect(fs.readFileSync(path.join(projectDir, `${DEFAULT_NAMESPACE}.csproj`), 'utf8'))
     .toContain(`<Version>${DEFAULT_PACKAGE_VERSION}</Version>`);
   expect(fs.existsSync(path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs'))).toBe(true);
   expect(fs.existsSync(path.join(projectDir, 'Orders', 'V2', 'OrderCreated.cs'))).toBe(true);
@@ -195,7 +195,7 @@ test('generateAllContracts fails when two schemas map to the same file', () => {
   }));
 
   const ok = generateAllContracts(outputDir, { schemas: [first, second], build: false });
-  const written = path.join(outputDir, 'EventContracts', 'Orders', 'V1', 'OrderCreated.cs');
+  const written = path.join(outputDir, DEFAULT_NAMESPACE, 'Orders', 'V1', 'OrderCreated.cs');
 
   expect(ok).toBe(false);
   expect(fs.existsSync(written)).toBe(true);
@@ -241,6 +241,6 @@ test('a second write to the same output path is rejected', () => {
   expect(blocked.errors.join('\n')).toContain('same output file');
 
   const code = fs.readFileSync(first.outputPath, 'utf8');
-  expect(code).toContain('namespace EventContracts.Orders.V1;');
+  expect(code).toContain(`namespace ${DEFAULT_NAMESPACE}.Orders.V1;`);
   expect(code).not.toContain('ShippingAddress');
 });

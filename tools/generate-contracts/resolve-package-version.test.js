@@ -14,6 +14,7 @@ const {
   withPrerelease,
   writeGithubOutput
 } = require('./resolve-package-version');
+const { DEFAULT_NAMESPACE } = require('./defaults');
 
 function git(cwd, args) {
   execFileSync('git', ['-c', 'user.email=test@example.com', '-c', 'user.name=Test', ...args], {
@@ -446,7 +447,7 @@ test('the command line writes the package id and release tag for the workflows',
     const lines = fs.readFileSync(output, 'utf8').trim().split('\n');
     expect(lines).toContain(`version=${BASELINE}-pr.7`);
     expect(lines).toContain('publish=false');
-    expect(lines).toContain('package-id=EventContracts');
+    expect(lines).toContain(`package-id=${DEFAULT_NAMESPACE}`);
     expect(lines).toContain(`release-tag=${TAG_PREFIX}${BASELINE}-pr.7`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

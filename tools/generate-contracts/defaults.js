@@ -5,7 +5,7 @@
  * The released version is the latest eventcontracts/v* tag.
  */
 
-const { readBaselineVersion } = require('./resolve-package-version');
+const { readBaselineVersion } = require('./baseline-version');
 
 const DEFAULT_NAMESPACE = 'EventContracts';
 const DEFAULT_PACKAGE_VERSION = readBaselineVersion();

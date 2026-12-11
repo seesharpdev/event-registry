@@ -11,10 +11,11 @@
  */
 
 const fs = require('fs');
-const path = require('path');
 const { execFileSync } = require('child_process');
 const { analyzeSchemaChange } = require('../check-compatibility');
 const { isExcludedFixture, repositoryRoot } = require('../validate-schema-helpers');
+const { readBaselineVersion } = require('./baseline-version');
+const { resolvePackageId } = require('./defaults');
 
 const TAG_PREFIX = 'eventcontracts/v';
 const SCHEMA_PATH = /^events\/[^/]+\/[^/]+\/v\d+\/schema\.json$/;
@@ -38,19 +39,6 @@ const RELEASE_PATHS = [
   'tools/publish-nuget.js',
   'tools/validate-schema-helpers.js'
 ];
-
-/**
- * @returns {string}
- */
-function readBaselineVersion() {
-  const propsPath = path.join(__dirname, 'version.props');
-  const text = fs.readFileSync(propsPath, 'utf8');
-  const match = text.match(/<EventContractsPackageVersion>([^<]+)<\/EventContractsPackageVersion>/);
-  if (!match) {
-    throw new Error(`Baseline package version is missing from ${propsPath}`);
-  }
-  return match[1].trim();
-}
 
 /**
  * @param {string} left
@@ -448,8 +436,6 @@ function main(argv) {
   }
   const result = withPrerelease(resolved, options.prerelease);
   if (options.githubOutput) {
-    // Loaded here because defaults.js requires this module for the baseline version.
-    const { resolvePackageId } = require('./defaults');
     writeGithubOutput(options.githubOutput, result, resolvePackageId());
   }
   process.stdout.write(`${JSON.stringify({
@@ -460,6 +446,15 @@ function main(argv) {
     publish: result.publish,
     tag: result.tag
   })}\n`);
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
 }
 
 module.exports = {
@@ -476,13 +471,3 @@ module.exports = {
   withPrerelease,
   writeGithubOutput
 };
-
-// Last, so a module that requires this one while main runs (defaults.js) sees the exports.
-if (require.main === module) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
-  }
-}

@@ -236,10 +236,10 @@ test('the same event name in two domains gets a distinct class file', () => {
       path.join(consumersDir, 'BillingOrderCreatedConsumer.cs'),
       'utf8'
     );
-    expect(orders).toContain('using V1 = EventContracts.Orders.V1');
+    expect(orders).toContain(`using V1 = ${DEFAULT_NAMESPACE}.Orders.V1`);
     expect(orders).toContain('IConsumer<V1.OrderCreated>');
     expect(orders).toContain('IConsumer<V2.OrderCreated>');
-    expect(billing).toContain('using V1 = EventContracts.Billing.V1');
+    expect(billing).toContain(`using V1 = ${DEFAULT_NAMESPACE}.Billing.V1`);
     expect(billing).not.toContain('IConsumer<V2.OrderCreated>');
     expect(fs.existsSync(path.join(consumersDir, 'OrderCreatedConsumer.cs'))).toBe(false);
   } finally {
@@ -251,20 +251,20 @@ test('stale generated projects are removed and hand-written projects are kept', 
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
   const stale = path.join(outputDir, 'old-service');
   const handWritten = path.join(outputDir, 'custom-tool');
-  const contracts = path.join(outputDir, 'EventContracts');
+  const contracts = path.join(outputDir, DEFAULT_NAMESPACE);
   const marker = `<!-- ${GENERATED_FILE_MARKER} -->`;
   fs.mkdirSync(stale);
   fs.writeFileSync(path.join(stale, 'OldService.Consumers.csproj'), `<Project>${marker}</Project>`);
   fs.mkdirSync(handWritten);
   fs.writeFileSync(path.join(handWritten, 'CustomTool.Consumers.csproj'), '<Project />');
   fs.mkdirSync(contracts);
-  fs.writeFileSync(path.join(contracts, 'EventContracts.csproj'), '<Project />');
+  fs.writeFileSync(path.join(contracts, `${DEFAULT_NAMESPACE}.csproj`), '<Project />');
 
   try {
     removeStaleConsumerProjects(outputDir, new Set(['billing-service']));
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(path.join(handWritten, 'CustomTool.Consumers.csproj'))).toBe(true);
-    expect(fs.existsSync(path.join(contracts, 'EventContracts.csproj'))).toBe(true);
+    expect(fs.existsSync(path.join(contracts, `${DEFAULT_NAMESPACE}.csproj`))).toBe(true);
 
     expect(removeConsumerProject(outputDir, 'custom-tool')).toBe(false);
     expect(fs.existsSync(handWritten)).toBe(true);

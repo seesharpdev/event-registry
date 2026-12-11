@@ -403,6 +403,7 @@ async function githubOwnerKind(owner, token) {
   const account = await response.json();
   return ownerKindFromType(account && account.type);
 }
+
 /**
  * Package versions already on GitHub Packages. An unknown package is an empty list.
  * @param {string} owner
