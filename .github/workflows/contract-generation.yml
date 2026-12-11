@@ -7,8 +7,10 @@ on:
     paths:
       - 'events/**/*.json'
       - 'tools/generate-contracts/**'
+      - 'tools/validate-schema-helpers.js'
       - 'tools/publish-nuget.js'
       - 'samples/masstransit/**'
+      - '.node-version'
       - '.github/workflows/**'
   push:
     branches:
@@ -16,8 +18,10 @@ on:
     paths:
       - 'events/**/*.json'
       - 'tools/generate-contracts/**'
+      - 'tools/validate-schema-helpers.js'
       - 'tools/publish-nuget.js'
       - 'samples/masstransit/**'
+      - '.node-version'
       - '.github/workflows/**'
   workflow_dispatch:
 
@@ -38,7 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -50,18 +54,27 @@ jobs:
           cd tools
           npm install
 
+      # A pull request or a manual run packs a prerelease, so the artifact cannot be mistaken
+      # for a published version. A push to main packs the release version.
       - name: Resolve package version
         id: version
-        run: node tools/generate-contracts/resolve-package-version.js --github-output "$GITHUB_OUTPUT"
+        env:
+          PRERELEASE: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('ci.{0}', github.run_number) || '') }}
+        run: |
+          if [ -n "$PRERELEASE" ]; then
+            node tools/generate-contracts/resolve-package-version.js --prerelease "$PRERELEASE" --github-output "$GITHUB_OUTPUT"
+          else
+            node tools/generate-contracts/resolve-package-version.js --github-output "$GITHUB_OUTPUT"
+          fi
 
       - name: Generate .NET contracts from schemas
         run: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet --version "${{ steps.version.outputs.version }}"
 
       - name: Build generated contracts
-        run: dotnet build generated/dotnet/EventContracts/EventContracts.csproj -c Release
+        run: dotnet build "generated/dotnet/${{ steps.version.outputs.package-id }}/${{ steps.version.outputs.package-id }}.csproj" -c Release
 
       - name: Pack generated contracts
-        run: dotnet pack generated/dotnet/EventContracts/EventContracts.csproj -c Release --no-build -o generated/dotnet/nupkg
+        run: dotnet pack "generated/dotnet/${{ steps.version.outputs.package-id }}/${{ steps.version.outputs.package-id }}.csproj" -c Release --no-build -o generated/dotnet/nupkg
 
       - name: Upload generated contracts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -75,7 +88,7 @@ jobs:
           dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
 
   publish-contracts:
-    name: Publish EventContracts
+    name: Publish contracts package
     needs: generate-dotnet-contracts
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -96,7 +109,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -136,7 +149,7 @@ jobs:
             echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
           elif [ "$code" -eq 2 ]; then
             echo "state=already-published" >> "$GITHUB_OUTPUT"
-            echo "EventContracts ${{ steps.version.outputs.version }} is already published. The tag step continues only when the package records this commit."
+            echo "${{ steps.version.outputs.package-id }} ${{ steps.version.outputs.version }} is already published. The tag step continues only when the package records this commit."
           else
             exit "$code"
           fi
@@ -146,7 +159,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="eventcontracts/v${{ steps.version.outputs.version }}"
+          tag="${{ steps.version.outputs.release-tag }}"
           sha="${{ steps.publish.outputs.sha }}"
           if git rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
             echo "::error::${tag} already exists. Not overwriting the package or the tag."
@@ -154,11 +167,11 @@ jobs:
           fi
           if [ -z "$sha" ] || [ "$sha" != "$GITHUB_SHA" ]; then
             echo "::error::${tag} belongs to the commit recorded in the published package, not ${GITHUB_SHA}."
-            echo "gh release create ${tag} --target ${sha:-<SHA>} --title \"EventContracts ${{ steps.version.outputs.version }}\""
+            echo "gh release create ${tag} --target ${sha:-<SHA>} --title \"${{ steps.version.outputs.package-id }} ${{ steps.version.outputs.version }}\""
             exit 1
           fi
           node tools/generate-contracts/resolve-package-version.js --notes > release-notes.md
           gh release create "$tag" \
-            --title "EventContracts ${{ steps.version.outputs.version }}" \
+            --title "${{ steps.version.outputs.package-id }} ${{ steps.version.outputs.version }}" \
             --notes-file release-notes.md \
             --target "$sha"

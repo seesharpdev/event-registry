@@ -9,8 +9,8 @@ const {
   DEFAULT_AUTHORS,
   DEFAULT_COMPANY,
   DEFAULT_PACKAGE_VERSION,
-  DEFAULT_REPOSITORY_URL,
-  resolvePackageId
+  resolvePackageId,
+  resolveRepositoryUrl
 } = require('./defaults');
 
 /**
@@ -69,7 +69,7 @@ function generateCsproj(options, templates) {
     version: DEFAULT_PACKAGE_VERSION,
     authors: DEFAULT_AUTHORS,
     company: DEFAULT_COMPANY,
-    repositoryUrl: DEFAULT_REPOSITORY_URL,
+    repositoryUrl: resolveRepositoryUrl(),
     year: new Date().getFullYear()
   };
 

@@ -72,8 +72,8 @@ node tools/publish-nuget.js \
 node tools/publish-nuget.js \
   --output ./generated/dotnet \
   --version 2.0.0 \
-  --feed https://nuget.pkg.github.com/seesharpdev/index.json \
-  --username seesharpdev \
+  --feed https://nuget.pkg.github.com/OWNER/index.json \
+  --username OWNER \
   --fail-if-exists \
   --api-key <github-token>
 ```
@@ -90,12 +90,12 @@ The next version is the latest `eventcontracts/vX.Y.Z` tag plus one bump. With n
 |---|---|
 | Breaking schema change, or a schema file removed | major (`2.0.0` → `3.0.0`) |
 | New schema, or a compatible edit of an existing schema | minor (`2.0.0` → `2.1.0`) |
-| Any other change under `events/`, `tools/generate-contracts/`, or `tools/publish-nuget.js` | patch (`2.0.0` → `2.0.1`) |
+| Any other change under `events/`, `tools/generate-contracts/`, `tools/publish-nuget.js`, or `tools/validate-schema-helpers.js` | patch (`2.0.0` → `2.0.1`) |
 | Docs, workflows, dependency updates, or no diff | do not publish |
 
 A new event version folder is a new schema, so it is a minor bump. The previous schema version stays in the package. An in-place break of a published schema still fails the compatibility check before merge.
 
-That path list is `RELEASE_PATHS` in [resolve-package-version.js](resolve-package-version.js). Workflow path filters decide whether CI runs. They do not decide the release. With no tag yet, the first push still publishes the baseline.
+That path list is `RELEASE_PATHS` in [resolve-package-version.js](resolve-package-version.js). It holds what can change the package contents: the schemas, the generator, the publish script, and `validate-schema-helpers.js`, which the generator loads to find schemas and name their types. `tools/check-compatibility.js` is not on the list. It only classifies a schema diff as major, minor, or patch and writes nothing into the package, so a change to it would publish an identical package. A test fails if the generator starts loading another shared file that is not on the list. Workflow path filters decide whether CI runs. They do not decide the release. With no tag yet, the first push still publishes the baseline.
 
 `node tools/generate-contracts/resolve-package-version.js` prints the decision as JSON. `--notes` prints the GitHub Release body.
 
@@ -109,7 +109,11 @@ On a push to `main`, after the sample tests pass, the publish job:
 
 The publish job is the only job with `contents: write` and `packages: write`. A concurrency group runs one publish at a time. `workflow_dispatch` builds and packs, and does not publish.
 
-Pull requests pack `X.Y.Z-pr.<pull request number>` into `generated/nuget-feed` and build every generated consumer project against `generated/nuget.config`. `UseLocalContracts` is unset, so a failed pack or restore fails the job.
+Pull requests pack `X.Y.Z-pr.<pull request number>`. That prerelease version is in the `dotnet-contracts` artifact and in `generated/nuget-feed`, and the job builds every generated consumer project against `generated/nuget.config`. `UseLocalContracts` is unset, so a failed pack or restore fails the job.
+
+The package id (`EventContracts`) comes from `defaults.js`. The version step writes it to the workflow as `package-id`, so the workflows do not repeat it. `OWNER` in the examples is your GitHub user or organization. CI uses `github.repository_owner`. The version lookup works for both: it asks GitHub whether the owner is a user or an organization before it calls the packages API.
+
+The repository URL written into the package is `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` when both are set, which is always true in GitHub Actions. A local run uses `DEFAULT_REPOSITORY_URL` in `defaults.js`.
 
 ## Package Contents
 
@@ -144,12 +148,12 @@ Generated consumer projects already contain that reference. `dotnet build -p:Use
 <configuration>
   <packageSources>
     <clear />
-    <add key="github" value="https://nuget.pkg.github.com/seesharpdev/index.json" />
+    <add key="github" value="https://nuget.pkg.github.com/OWNER/index.json" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceCredentials>
     <github>
-      <add key="Username" value="seesharpdev" />
+      <add key="Username" value="OWNER" />
       <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
     </github>
   </packageSourceCredentials>

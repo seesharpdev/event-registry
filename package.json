@@ -1,6 +1,9 @@
 {
   "name": "event-registry",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "description": "Schema-first event contracts for message-driven .NET systems",
   "workspaces": [
     "tools"

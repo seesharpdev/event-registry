@@ -8,6 +8,7 @@ on:
       - 'events/**'
       - 'conventions/services.json'
       - 'tools/**'
+      - '.node-version'
       - '.github/workflows/**'
       - '.github/CODEOWNERS'
   push:
@@ -17,6 +18,7 @@ on:
       - 'events/**'
       - 'conventions/services.json'
       - 'tools/**'
+      - '.node-version'
       - '.github/workflows/**'
       - '.github/CODEOWNERS'
 
@@ -32,7 +34,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '20'
+          node-version-file: '.node-version'
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

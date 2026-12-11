@@ -20,7 +20,7 @@ Workflows live in [`.github/workflows/`](.github/workflows/) and run on `main` a
 
 ## Quick start
 
-You need Node.js 20+, Git, and the .NET 10 SDK if you want to generate or build contracts.
+You need Node.js 22+ (CI uses 24, set in [.node-version](.node-version)), Git, and the .NET 10 SDK if you want to generate or build contracts.
 
 ```bash
 git clone https://github.com/seesharpdev/event-registry.git
@@ -104,7 +104,7 @@ dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
 
 A push to `main` packs `EventContracts` and publishes it to GitHub Packages when the tree differs from the latest `eventcontracts/vX.Y.Z` tag. The workflow creates that tag, and a GitHub Release, only after the package publish succeeds. It does not commit to `main`. The token is `GITHUB_TOKEN`.
 
-[tools/generate-contracts/version.props](tools/generate-contracts/version.props) is the baseline (`2.0.0`) used when no tag exists. After the first release, the tag is the released version. A breaking schema change or a removed schema bumps the major version. An added schema or other compatible schema edit bumps the minor version. Any other change under `events/`, `tools/generate-contracts/`, or `tools/publish-nuget.js` bumps the patch version. Docs, workflows, and other files do not publish.
+[tools/generate-contracts/version.props](tools/generate-contracts/version.props) is the baseline (`2.0.0`) used when no tag exists. After the first release, the tag is the released version. A breaking schema change or a removed schema bumps the major version. An added schema or other compatible schema edit bumps the minor version. Any other change under `events/`, `tools/generate-contracts/`, `tools/publish-nuget.js`, or `tools/validate-schema-helpers.js` bumps the patch version. `tools/check-compatibility.js` only classifies the bump and does not change the package, so it does not publish. Docs, workflows, and other files do not publish.
 
 Pull requests do not publish. They pack a prerelease such as `2.1.0-pr.17` into a local folder feed and build the generated consumers from that feed.
 
