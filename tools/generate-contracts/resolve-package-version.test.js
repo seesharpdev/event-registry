@@ -1,7 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const {
   RELEASE_PATHS,
   TAG_PREFIX,
@@ -452,4 +452,11 @@ test('the command line writes the package id and release tag for the workflows',
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+test('--notes is gone: release notes come from the changelog generator', () => {
+  const result = spawnSync(process.execPath, [path.join(__dirname, 'resolve-package-version.js'), '--notes'], {
+    encoding: 'utf8'
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('Unknown option: --notes');
 });

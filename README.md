@@ -108,6 +108,14 @@ A push to `main` packs `EventContracts` and publishes it to GitHub Packages when
 
 Pull requests do not publish. They pack a prerelease such as `2.1.0-pr.17` into a local folder feed and build the generated consumers from that feed.
 
+Each GitHub Release body lists the schema changes since the previous tag, grouped by event and schema version, and marks each change as breaking or non-breaking using the same analysis as the compatibility check. The release also has a `CHANGELOG.md` asset with every release. Nothing is committed to `main`, and the package does not contain the changelog. Generate either one locally:
+
+```bash
+npm run changelog                                   # writes CHANGELOG.md in the repository root, which is gitignored
+node tools/generate-changelog/changelog-generator.js --release
+node tools/generate-changelog/changelog-generator.js --from eventcontracts/v2.0.0 --to HEAD
+```
+
 Generated consumers restore the `EventContracts` package unless the build passes `-p:UseLocalContracts=true`, which uses the generated project instead. The sample sets that property so a clean clone builds after `npm run generate`.
 
 [`tools/publish-nuget.js`](tools/publish-nuget.js) can still pack or publish to another feed when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).

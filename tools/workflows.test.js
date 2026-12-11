@@ -54,3 +54,21 @@ test('the workflows that run the generators also run for the shared schema helpe
     expect((text.match(/'tools\/validate-schema-helpers\.js'/g) || []).length).toBe(2);
   }
 });
+
+test('the publish job writes the release notes and CHANGELOG.md before it publishes, and attaches the changelog', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  const publishJob = text.slice(text.indexOf('publish-contracts:'));
+  const notes = publishJob.indexOf('changelog-generator.js --release --out release-notes.md');
+  const history = publishJob.indexOf('changelog-generator.js --history --out CHANGELOG.md');
+  const publish = publishJob.indexOf('node tools/publish-nuget.js');
+  expect(notes).toBeGreaterThan(-1);
+  expect(history).toBeGreaterThan(-1);
+  expect(Math.max(notes, history)).toBeLessThan(publish);
+  expect(publishJob).toContain('--notes-file release-notes.md');
+  expect(publishJob).toMatch(/gh release create[\s\S]*CHANGELOG\.md/);
+});
+
+test('the workflows that run the changelog generator also run for its files', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  expect((text.match(/'tools\/generate-changelog\/\*\*'/g) || []).length).toBe(2);
+});

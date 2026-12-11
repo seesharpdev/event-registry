@@ -97,19 +97,33 @@ A new event version folder is a new schema, so it is a minor bump. The previous 
 
 That path list is `RELEASE_PATHS` in [resolve-package-version.js](resolve-package-version.js). It holds what can change the package contents: the schemas, the generator, the publish script, and `validate-schema-helpers.js`, which the generator loads to find schemas and name their types. `tools/check-compatibility.js` is not on the list. It only classifies a schema diff as major, minor, or patch and writes nothing into the package, so a change to it would publish an identical package. A test fails if the generator starts loading another shared file that is not on the list. Workflow path filters decide whether CI runs. They do not decide the release. With no tag yet, the first push still publishes the baseline.
 
-`node tools/generate-contracts/resolve-package-version.js` prints the decision as JSON. `--notes` prints the GitHub Release body.
+`node tools/generate-contracts/resolve-package-version.js` prints the decision as JSON.
+
+## Release notes and changelog
+
+[tools/generate-changelog/changelog-generator.js](../generate-changelog/changelog-generator.js) builds both from schema diffs between two refs, normally two `eventcontracts/vX.Y.Z` tags. Entries are grouped by package version, then by event, then by schema version (`v1`, `v2`). Each entry lists the added, changed, or removed fields and says whether the change is breaking. Breaking or non-breaking comes from `analyzeSchemaChange()` in `tools/check-compatibility.js`, the same analysis the compatibility check and the version bump use, so the changelog cannot disagree with them. Only schema changes are listed, and each release ends with a compare link from the previous tag to the new one.
+
+```bash
+node tools/generate-changelog/changelog-generator.js --release       # release body for the version about to publish
+node tools/generate-changelog/changelog-generator.js --history       # CHANGELOG.md text: every release, newest first
+node tools/generate-changelog/changelog-generator.js --from <ref> --to <ref> --version <label>
+```
+
+The generator is not in `RELEASE_PATHS`, so changing it does not publish a version. The package does not contain the changelog. Its `PackageReleaseNotes` is a one-line link to the GitHub Release for that version, and a prerelease has no link.
+
+The check reads only top-level `properties` and `required`. A change it does not classify, such as a description or a nested property, appears as "Other edits that the compatibility check does not classify".
 
 ## CI
 
 On a push to `main`, after the sample tests pass, the publish job:
 
-1. Resolves the version from the tags. The checkout fetches tags.
+1. Resolves the version from the tags. The checkout fetches tags. It then writes `release-notes.md` and `CHANGELOG.md`, before anything is published, so a generator failure cannot leave a package without a tag.
 2. Publishes with `tools/publish-nuget.js`. The package records the commit it was packed from. If that version is already on GitHub Packages, the job exits `2`. It then creates the missing tag only when the recorded commit is the current one. A later commit is not tagged. If the tag already exists, the job fails and does not overwrite it.
-3. Creates the tag and GitHub Release after a new publish, or when recovering the missing tag for this same commit.
+3. Creates the tag and GitHub Release after a new publish, or when recovering the missing tag for this same commit. `release-notes.md` is the release body and `CHANGELOG.md` is attached as an asset. Nothing is committed to `main`.
 
 The publish job is the only job with `contents: write` and `packages: write`. A concurrency group runs one publish at a time. `workflow_dispatch` builds and packs, and does not publish.
 
-Pull requests pack `X.Y.Z-pr.<pull request number>`. That prerelease version is in the `dotnet-contracts` artifact and in `generated/nuget-feed`, and the job builds every generated consumer project against `generated/nuget.config`. `UseLocalContracts` is unset, so a failed pack or restore fails the job.
+Pull requests pack `X.Y.Z-pr.<pull request number>`. That prerelease version is in the `dotnet-contracts` artifact and in `generated/nuget-feed`, and the job builds every generated consumer project against `generated/nuget.config`. `UseLocalContracts` is unset, so a failed pack or restore fails the job. The same job shows the release notes the change would publish in the job summary.
 
 The package id (`EventContracts`) comes from `defaults.js`. The version step writes it to the workflow as `package-id`, so the workflows do not repeat it. `OWNER` in the examples is your GitHub user or organization. CI uses `github.repository_owner`. The version lookup works for both: it asks GitHub whether the owner is a user or an organization before it calls the packages API.
 

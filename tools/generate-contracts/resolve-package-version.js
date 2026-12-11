@@ -15,9 +15,9 @@ const { execFileSync } = require('child_process');
 const { analyzeSchemaChange } = require('../check-compatibility');
 const { isExcludedFixture, repositoryRoot } = require('../validate-schema-helpers');
 const { readBaselineVersion } = require('./baseline-version');
-const { resolvePackageId } = require('./defaults');
+const { RELEASE_TAG_PREFIX, resolvePackageId } = require('./defaults');
 
-const TAG_PREFIX = 'eventcontracts/v';
+const TAG_PREFIX = RELEASE_TAG_PREFIX;
 const SCHEMA_PATH = /^events\/[^/]+\/[^/]+\/v\d+\/schema\.json$/;
 const PRERELEASE_LABEL = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/;
 
@@ -145,13 +145,23 @@ function git(repoRoot, args) {
  * @returns {{ tag: string, version: string }|null}
  */
 function latestReleaseTag(repoRoot) {
+  const tags = releaseTags(repoRoot);
+  return tags.length === 0 ? null : tags[tags.length - 1];
+}
+
+/**
+ * Every eventcontracts/vX.Y.Z tag in the repository, oldest version first.
+ * @param {string} repoRoot
+ * @returns {{ tag: string, version: string }[]}
+ */
+function releaseTags(repoRoot) {
   const output = git(repoRoot, ['tag', '--list', `${TAG_PREFIX}*`]);
   const parsed = output.split('\n').map(line => line.trim()).filter(Boolean).map(tag => {
     const match = /^eventcontracts\/v(\d+\.\d+\.\d+)$/.exec(tag);
     return match ? { tag, version: match[1] } : null;
   }).filter(Boolean);
   parsed.sort((left, right) => compareSemver(left.version, right.version));
-  return parsed.length === 0 ? null : parsed[parsed.length - 1];
+  return parsed;
 }
 
 /**
@@ -181,11 +191,12 @@ function readSchema(repoRoot, ref, relativePath) {
 
 /**
  * @param {string} repoRoot
- * @param {string} tag
+ * @param {string} from
+ * @param {string} [to]
  * @returns {string[]}
  */
-function changedPaths(repoRoot, tag) {
-  const output = git(repoRoot, ['diff', '--no-renames', '--name-only', tag, 'HEAD']);
+function changedPaths(repoRoot, from, to = 'HEAD') {
+  const output = git(repoRoot, ['diff', '--no-renames', '--name-only', from, to]);
   return output.split('\n').map(line => line.trim()).filter(Boolean);
 }
 
@@ -311,60 +322,6 @@ function withPrerelease(result, label) {
 }
 
 /**
- * @param {object} result
- * @returns {string}
- */
-function renderNotes(result) {
-  const lines = [
-    `Bump: ${result.bump}`,
-    `Previous: ${result.previous}`,
-    ''
-  ];
-
-  if (result.bump === 'baseline') {
-    lines.push('No prior tag. This publishes the baseline in version.props.');
-    lines.push('');
-  }
-
-  appendList(lines, 'Breaking', result.breaking.map(item => {
-    const details = (item.changes || []).map(change => change.description).join('; ');
-    return details ? `${item.schema}: ${details}` : item.schema;
-  }));
-  appendList(lines, 'Removed', result.removed);
-  appendList(lines, 'Added', result.added);
-  appendList(lines, 'Compatible schema edits', result.nonBreaking.map(item => {
-    const details = (item.changes || []).map(change => change.description).join('; ');
-    return details ? `${item.schema}: ${details}` : item.schema;
-  }));
-
-  if (result.bump === 'patch') {
-    lines.push('No schema bump. Publishing a patch for changes under ' + RELEASE_PATHS.join(', ') + '.');
-    lines.push('');
-  }
-  if (result.bump === 'none') {
-    lines.push('No release changes since the last tag.');
-    lines.push('');
-  }
-
-  return `${lines.join('\n').trim()}\n`;
-}
-
-/**
- * @param {string[]} lines
- * @param {string} title
- * @param {string[]} items
- */
-function appendList(lines, title, items) {
-  if (!items || items.length === 0) {
-    return;
-  }
-  lines.push(`### ${title}`);
-  lines.push('');
-  items.forEach(item => lines.push(`- ${item}`));
-  lines.push('');
-}
-
-/**
  * @param {string} file
  * @param {object} result
  * @param {string} packageId
@@ -387,7 +344,6 @@ function writeGithubOutput(file, result, packageId) {
 function parseArgs(argv) {
   const options = {
     prerelease: '',
-    notes: false,
     githubOutput: '',
     repoRoot: ''
   };
@@ -396,8 +352,6 @@ function parseArgs(argv) {
     if (arg === '--prerelease') {
       options.prerelease = argv[index + 1] || '';
       index += 1;
-    } else if (arg === '--notes') {
-      options.notes = true;
     } else if (arg === '--github-output') {
       options.githubOutput = argv[index + 1] || '';
       index += 1;
@@ -415,11 +369,11 @@ function parseArgs(argv) {
 
 function printHelp() {
   console.log(`Usage:
-  node resolve-package-version.js [--prerelease <label>] [--github-output <file>] [--notes]
+  node resolve-package-version.js [--prerelease <label>] [--github-output <file>]
 
 Prints JSON: previous, released, version, bump, publish.
 --prerelease appends a local smoke-test label and sets publish to false.
---notes prints the GitHub Release body for the release version.
+Release notes and CHANGELOG.md come from tools/generate-changelog/changelog-generator.js.
 version.props is the baseline. The latest eventcontracts/v* tag is the released version.`);
 }
 
@@ -430,10 +384,6 @@ function main(argv) {
     return;
   }
   const resolved = resolvePackageVersion(options.repoRoot ? { repoRoot: options.repoRoot } : {});
-  if (options.notes) {
-    process.stdout.write(renderNotes(resolved));
-    return;
-  }
   const result = withPrerelease(resolved, options.prerelease);
   if (options.githubOutput) {
     writeGithubOutput(options.githubOutput, result, resolvePackageId());
@@ -460,13 +410,17 @@ if (require.main === module) {
 module.exports = {
   RELEASE_PATHS,
   TAG_PREFIX,
-  appendList,
   bumpVersion,
+  changedPaths,
   classifyDiff,
+  git,
+  isProductionSchema,
+  listSchemas,
   pathAffectsRelease,
   readBaselineVersion,
+  readSchema,
   releasedPackageVersion,
-  renderNotes,
+  releaseTags,
   resolvePackageVersion,
   withPrerelease,
   writeGithubOutput

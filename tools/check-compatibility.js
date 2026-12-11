@@ -107,12 +107,16 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
     });
 
     // Check for fields that became required
+    const previousProperties = new Set(Object.keys(oldSchema.properties || {}));
     newRequired.forEach(field => {
       if (!oldRequired.has(field)) {
+        const description = previousProperties.has(field)
+          ? `Made field required: ${field} (previously optional)`
+          : `Added required field: ${field}`;
         breakingChanges.push({
           type: 'ADDED_REQUIRED_FIELD',
           field: field,
-          description: `Made field required: ${field} (previously optional)`
+          description
         });
       }
     });

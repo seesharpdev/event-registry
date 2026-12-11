@@ -9,6 +9,7 @@ const {
   DEFAULT_AUTHORS,
   DEFAULT_COMPANY,
   DEFAULT_PACKAGE_VERSION,
+  RELEASE_TAG_PREFIX,
   resolvePackageId,
   resolveRepositoryUrl
 } = require('./defaults');
@@ -73,7 +74,21 @@ function generateCsproj(options, templates) {
     year: new Date().getFullYear()
   };
 
-  return templates.csproj({ ...defaults, ...options, packageId });
+  const values = { ...defaults, ...options, packageId };
+  return templates.csproj({ ...values, releaseNotesUrl: releaseNotesUrl(values) });
+}
+
+/**
+ * One-line link to the GitHub release for a published version. A prerelease or other
+ * non-release version has no GitHub release, so it gets no link.
+ * @param {{ version: string, repositoryUrl: string }} values
+ * @returns {string}
+ */
+function releaseNotesUrl(values) {
+  if (!/^\d+\.\d+\.\d+$/.test(values.version)) {
+    return '';
+  }
+  return `${values.repositoryUrl}/releases/tag/${RELEASE_TAG_PREFIX}${values.version}`;
 }
 
 module.exports = {
