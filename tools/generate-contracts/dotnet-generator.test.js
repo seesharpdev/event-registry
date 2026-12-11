@@ -13,7 +13,6 @@ const {
 } = require('./dotnet-generator');
 
 const repoRoot = path.join(__dirname, '..', '..');
-const orderCancelledV1 = path.join(repoRoot, 'events', 'orders', 'OrderCancelled', 'v1', 'schema.json');
 const orderCreatedV1 = path.join(repoRoot, 'events', 'orders', 'OrderCreated', 'v1', 'schema.json');
 const orderCreatedV2 = path.join(repoRoot, 'events', 'orders', 'OrderCreated', 'v2', 'schema.json');
 
@@ -204,11 +203,28 @@ test('generateAllContracts fails when two schemas map to the same file', () => {
 
 test('enum members include xml documentation', () => {
   const outputDir = tempOutputDir();
-  const result = generateContract(orderCancelledV1, outputDir, {});
+  const schemaDir = path.join(outputDir, 'events', 'catalog', 'ParcelNoted', 'v1');
+  fs.mkdirSync(schemaDir, { recursive: true });
+  const schemaPath = path.join(schemaDir, 'schema.json');
+  fs.writeFileSync(schemaPath, JSON.stringify({
+    title: 'ParcelNoted',
+    description: 'A parcel was noted.',
+    type: 'object',
+    properties: {
+      reason: {
+        type: 'string',
+        description: 'Why the parcel was noted.',
+        enum: ['late', 'damaged']
+      }
+    },
+    required: ['reason']
+  }));
+
+  const result = generateContract(schemaPath, outputDir, {});
   expect(result.success).toBe(true);
 
   const code = fs.readFileSync(result.outputPath, 'utf8');
-  expect(code).toContain('/// Schema value customer_request.');
+  expect(code).toContain('/// Schema value late.');
   expect(code).toContain('/// Unset value.');
 });
 

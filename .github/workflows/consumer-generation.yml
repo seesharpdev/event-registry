@@ -51,15 +51,9 @@ jobs:
         run: |
           node tools/generate-consumers/consumer-generator.js --output ./generated --all-services
 
-      - name: Check generated consumer versions
+      - name: Check generated consumers match the registry
         run: |
-          consumer=generated/billing-service/Consumers/OrderCreatedConsumer.cs
-          if [ ! -f "$consumer" ]; then
-            echo "Missing $consumer"
-            exit 1
-          fi
-          grep -q 'IConsumer<V1.OrderCreated>' "$consumer"
-          grep -q 'IConsumer<V2.OrderCreated>' "$consumer"
+          node tools/generate-consumers/consumer-generator.js --output ./generated --check
 
       - name: Build generated consumers
         run: |

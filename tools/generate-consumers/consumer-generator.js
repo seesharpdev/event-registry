@@ -33,7 +33,9 @@ function parseArgs() {
     output: null,
     service: null,
     allServices: false,
-    namespace: null
+    namespace: null,
+    events: null,
+    check: false
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -50,6 +52,12 @@ function parseArgs() {
         break;
       case '--namespace':
         options.namespace = args[++i];
+        break;
+      case '--events':
+        options.events = args[++i];
+        break;
+      case '--check':
+        options.check = true;
         break;
       case '--help':
         showHelp();
@@ -68,8 +76,8 @@ function parseArgs() {
     process.exit(1);
   }
 
-  if (!options.service && !options.allServices) {
-    console.error('❌ Error: Either --service or --all-services is required');
+  if (!options.service && !options.allServices && !options.check) {
+    console.error('❌ Error: One of --service, --all-services, or --check is required');
     showHelp();
     process.exit(1);
   }
@@ -92,6 +100,8 @@ Options:
   --service <name>       Generate consumers for specific service
   --all-services         Generate consumers for all services
   --namespace <ns>       Custom namespace (default: <ServiceName>.Consumers)
+  --events <dir>         Events directory (default: events/ in the repository)
+  --check                Compare generated consumers with the registry
   --help                 Show this help
 
 Examples:
@@ -116,8 +126,8 @@ Examples:
 /**
  * Find all event schemas and their metadata
  */
-function findAllEvents() {
-  const eventsDir = eventsDirectory();
+function findAllEvents(eventsRoot) {
+  const eventsDir = eventsRoot ? path.resolve(eventsRoot) : eventsDirectory();
   const events = [];
 
   function scanDirectory(dir) {
@@ -297,11 +307,13 @@ function assertServiceInsideOutput(outputDir, serviceDir) {
  * @param {string} text
  * @returns {boolean}
  */
-function isGeneratedContent(text) {
+function isGeneratedContent(text, fileName) {
   if (text.includes(GENERATED_FILE_MARKER)) {
     return true;
   }
-  return text.trimStart().startsWith(LEGACY_GENERATED_HEADER);
+  const legacyHeader = text.trimStart().startsWith(LEGACY_GENERATED_HEADER);
+  const legacyConsumer = /Consumer\.cs$/i.test(fileName || '');
+  return legacyHeader && legacyConsumer;
 }
 
 /**
@@ -318,7 +330,7 @@ function clearGeneratedConsumers(consumersDir) {
     }
     const filePath = path.join(consumersDir, name);
     const text = fs.readFileSync(filePath, 'utf8');
-    if (isGeneratedContent(text)) {
+    if (isGeneratedContent(text, name)) {
       fs.unlinkSync(filePath);
     }
   }
@@ -354,7 +366,7 @@ function directoryHasGeneratedFiles(dir) {
       continue;
     }
     const text = fs.readFileSync(filePath, 'utf8');
-    if (isGeneratedContent(text)) {
+    if (isGeneratedContent(text, name)) {
       return true;
     }
   }
@@ -403,7 +415,7 @@ function unlinkGeneratedFiles(dir) {
       continue;
     }
     const text = fs.readFileSync(filePath, 'utf8');
-    if (isGeneratedContent(text)) {
+    if (isGeneratedContent(text, name)) {
       fs.unlinkSync(filePath);
       removed = true;
     }
@@ -637,7 +649,7 @@ function removeGeneratedProjectFile(serviceDir) {
     }
     const filePath = path.join(serviceDir, name);
     const text = fs.readFileSync(filePath, 'utf8');
-    if (isGeneratedContent(text)) {
+    if (isGeneratedContent(text, name)) {
       fs.unlinkSync(filePath);
     }
   }
@@ -783,6 +795,93 @@ function generateConsumers(options, events, templates) {
 }
 
 /**
+ * Consumer files and IConsumer interfaces the registry says this output should contain.
+ * @param {Array} events
+ * @returns {Array<{ relativePath: string, interfaces: string[] }>}
+ */
+function expectedConsumerFiles(events) {
+  const expected = [];
+  const consumerMap = groupEventsByConsumer(events);
+  for (const [service, serviceEvents] of consumerMap.entries()) {
+    for (const group of groupEventsByName(serviceEvents)) {
+      const interfaces = group.versions.map(event =>
+        `IConsumer<${versionAlias(event.version)}.${group.eventName}>`
+      );
+      expected.push({
+        relativePath: `${service}/Consumers/${group.className}.cs`,
+        interfaces
+      });
+    }
+  }
+  return expected;
+}
+
+/**
+ * Compare generated consumer classes with the interfaces implied by metadata.
+ * @param {string} outputDir
+ * @param {Array} events
+ * @returns {string[]}
+ */
+function checkGeneratedConsumers(outputDir, events) {
+  const errors = [];
+  const expected = expectedConsumerFiles(events);
+  const expectedPaths = new Set(expected.map(item => item.relativePath));
+
+  for (const item of expected) {
+    const filePath = path.join(outputDir, ...item.relativePath.split('/'));
+    if (!fs.existsSync(filePath)) {
+      errors.push(`Missing ${item.relativePath}`);
+      continue;
+    }
+    const text = fs.readFileSync(filePath, 'utf8');
+    for (const interfaceName of item.interfaces) {
+      if (!text.includes(interfaceName)) {
+        errors.push(`${item.relativePath} is missing ${interfaceName}`);
+      }
+    }
+  }
+
+  if (!fs.existsSync(outputDir)) {
+    return errors;
+  }
+
+  for (const service of fs.readdirSync(outputDir)) {
+    const consumersDir = path.join(outputDir, service, 'Consumers');
+    if (!fs.existsSync(consumersDir) || !fs.statSync(consumersDir).isDirectory()) {
+      continue;
+    }
+    for (const name of fs.readdirSync(consumersDir)) {
+      if (!name.endsWith('.cs')) {
+        continue;
+      }
+      const relativePath = `${service}/Consumers/${name}`;
+      const text = fs.readFileSync(path.join(consumersDir, name), 'utf8');
+      if (!isGeneratedContent(text, name) || expectedPaths.has(relativePath)) {
+        continue;
+      }
+      errors.push(`Unexpected generated consumer ${relativePath}`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Print consumer drift and exit when the output does not match the registry.
+ * @param {string} outputDir
+ * @param {Array} events
+ */
+function reportConsumerCheck(outputDir, events) {
+  const errors = checkGeneratedConsumers(outputDir, events);
+  if (errors.length > 0) {
+    console.error(`❌ ${errors.length} consumer check error(s):`);
+    errors.forEach(error => console.error(`   - ${error}`));
+    process.exit(1);
+  }
+  console.log('✅ Generated consumers match the registry');
+}
+
+/**
  * Main execution
  */
 function main() {
@@ -792,12 +891,17 @@ function main() {
 
   // Find all events
   console.log('🔍 Scanning event registry...');
-  const allEvents = findAllEvents();
+  const allEvents = findAllEvents(options.events);
   console.log(`   Found ${allEvents.length} event(s)\n`);
 
   if (allEvents.length === 0) {
     console.error('❌ No events found in the registry');
     process.exit(1);
+  }
+
+  if (options.check && !options.service && !options.allServices) {
+    reportConsumerCheck(options.output, allEvents);
+    return;
   }
 
   // Group by consumer
@@ -815,6 +919,10 @@ function main() {
   }
 
   const allResults = generateConsumers(options, allEvents, templates);
+
+  if (options.check) {
+    reportConsumerCheck(options.output, allEvents);
+  }
 
   // Summary
   console.log('\n============================================================');
@@ -870,6 +978,7 @@ module.exports = {
   groupEventsByConsumer,
   groupEventsByName,
   initializeTemplates,
+  checkGeneratedConsumers,
   generateConsumers,
   hasDeliverableEvents,
   removeConsumerProject,
