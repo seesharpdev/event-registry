@@ -76,7 +76,7 @@ node tools/generate-contracts/dotnet-generator.js \
   --output ./generated/dotnet
 ```
 
-`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto, package version `2.0.0`). Version 2.0.0 moves every contract into a versioned namespace, which changes the C# type and the MassTransit message URN. Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
+`--namespace`, `--authors`, `--company`, and `--version` override the defaults (Carlos Souto). The package version written into the project is the latest `eventcontracts/v*` tag, or the baseline `2.0.0` in [tools/generate-contracts/version.props](tools/generate-contracts/version.props) when no tag exists. Version 2.0.0 is that baseline: it moved every contract into a versioned namespace, which changes the C# type and the MassTransit message URN. Details are in [tools/generate-contracts/README.md](tools/generate-contracts/README.md).
 
 Consumer scaffolding runs from the repository root and from `tools/`:
 
@@ -89,7 +89,7 @@ That writes MassTransit `IConsumer<T>` classes under `generated/{service}/`. It 
 
 ## Sample
 
-`samples/masstransit/` is a `net10.0` library, console, and xunit project. It references `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness. The console does the same and prints which consumer received which version. No broker is required.
+`samples/masstransit/` is a `net10.0` library, console, and xunit project. It sets `UseLocalContracts` so it compiles against `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness. The console does the same and prints which consumer received which version. No broker is required.
 
 Generate the contracts first. They are gitignored.
 
@@ -101,7 +101,15 @@ dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
 
 ## Publishing
 
-CI packs the project as a build check but never pushes it. [`tools/publish-nuget.js`](tools/publish-nuget.js) can pack or publish when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).
+A push to `main` packs `EventContracts` and publishes it to GitHub Packages when the tree differs from the latest `eventcontracts/vX.Y.Z` tag. The workflow creates that tag, and a GitHub Release, only after the package publish succeeds. It does not commit to `main`. The token is `GITHUB_TOKEN`.
+
+[tools/generate-contracts/version.props](tools/generate-contracts/version.props) is the baseline (`2.0.0`) used when no tag exists. After the first release, the tag is the released version. A breaking schema change or a removed schema bumps the major version. An added schema or other compatible schema edit bumps the minor version. Any other diff bumps the patch version. An empty diff does not publish.
+
+Pull requests do not publish. They pack a prerelease such as `2.1.0-pr.17` into a local folder feed and build the generated consumers from that feed.
+
+Generated consumers restore the `EventContracts` package unless the build passes `-p:UseLocalContracts=true`, which uses the generated project instead. The sample sets that property so a clean clone builds after `npm run generate`.
+
+[`tools/publish-nuget.js`](tools/publish-nuget.js) can still pack or publish to another feed when you run it yourself. See [tools/generate-contracts/NUGET_PUBLISHING.md](tools/generate-contracts/NUGET_PUBLISHING.md).
 
 ## Architecture
 
@@ -112,14 +120,16 @@ flowchart TD
   compatibility["Compatibility check<br/>npm run compatibility"]
   generation["Contract generation<br/>npm run generate"]
   contracts["EventContracts package<br/>generated/dotnet/EventContracts"]
+  publish["GitHub Packages<br/>tag eventcontracts/vX.Y.Z"]
   consumers["Consumer scaffolding<br/>npm run generate-consumers"]
   sample["MassTransit sample<br/>samples/masstransit"]
   schemas --> validation --> compatibility --> generation --> contracts
+  contracts --> publish
   contracts --> consumers
   contracts --> sample
 ```
 
-[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, then tests the MassTransit sample. [consumer-generation.yml](.github/workflows/consumer-generation.yml) generates the consumer projects and builds them. The same scaffolding is `npm run generate-consumers`.
+[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, tests the MassTransit sample, and on `main` publishes the package. [consumer-generation.yml](.github/workflows/consumer-generation.yml) packs a local feed and builds the generated consumer projects against it. The same scaffolding is `npm run generate-consumers`.
 
 This repository does not provision a broker or generate infrastructure.
 
@@ -157,15 +167,12 @@ Done:
 - GitHub Actions in `.github/workflows/`, with the badges above
 - .NET 10 contract generation and MassTransit consumer scaffolding
 - .NET 10 MassTransit sample that references the generated records and runs under `dotnet test`
+- EventContracts published to GitHub Packages from `main`, versioned from the compatibility diff
 
 Still open:
 
 - Unit tests for the validation tools
 - Tests for generated contracts beyond the OrderCreated sample
-
-Out of scope:
-
-- Pushing the contracts package to a NuGet feed
 
 Parked, not part of the current tools:
 

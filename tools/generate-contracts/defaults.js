@@ -1,10 +1,14 @@
 /**
  * Default package identity for generated contracts.
  * Callers may override namespace, authors, and company.
+ * DEFAULT_PACKAGE_VERSION is the baseline in version.props.
+ * The released version is the latest eventcontracts/v* tag.
  */
 
+const { readBaselineVersion } = require('./resolve-package-version');
+
 const DEFAULT_NAMESPACE = 'EventContracts';
-const DEFAULT_PACKAGE_VERSION = '2.0.0';
+const DEFAULT_PACKAGE_VERSION = readBaselineVersion();
 const DEFAULT_AUTHORS = 'Carlos Souto';
 const DEFAULT_COMPANY = 'Carlos Souto';
 const DEFAULT_REPOSITORY_URL = 'https://github.com/seesharpdev/event-registry';

@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    Baseline used only when no eventcontracts/v* tag exists.
+    After the first release, the latest tag is the released version.
+  -->
+  <PropertyGroup>
+    <EventContractsPackageVersion>2.0.0</EventContractsPackageVersion>
+  </PropertyGroup>
+</Project>

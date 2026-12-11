@@ -16,15 +16,11 @@
     <!-- Logging -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     
-    <!-- Generated contracts when present, otherwise the NuGet package.
-         npm run generate writes the project under generated/dotnet.
-         That path wins over a stale generated/EventContracts folder. -->
+    <!-- Package by default. -p:UseLocalContracts=true uses the generated project. -->
     <ProjectReference Include="../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj"
-                      Condition="Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
-    <ProjectReference Include="../{{contractsPackageId}}/{{contractsPackageId}}.csproj"
-                      Condition="!Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+                      Condition="'$(UseLocalContracts)' == 'true'" />
     <PackageReference Include="{{contractsPackageId}}" Version="{{contractsPackageVersion}}"
-                      Condition="!Exists('../dotnet/{{contractsPackageId}}/{{contractsPackageId}}.csproj') AND !Exists('../{{contractsPackageId}}/{{contractsPackageId}}.csproj')" />
+                      Condition="'$(UseLocalContracts)' != 'true'" />
   </ItemGroup>
 
 </Project>

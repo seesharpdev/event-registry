@@ -8,7 +8,10 @@
 
   <ItemGroup>
     <PackageReference Include="MassTransit" Version="8.2.0" />
-    <ProjectReference Include="../../../generated/dotnet/EventContracts/EventContracts.csproj" />
+    <ProjectReference Include="../../../generated/dotnet/EventContracts/EventContracts.csproj"
+                      Condition="'$(UseLocalContracts)' == 'true'" />
+    <PackageReference Include="EventContracts" Version="$(EventContractsPackageVersion)"
+                      Condition="'$(UseLocalContracts)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>

@@ -12,7 +12,7 @@ generate-contracts/
 ├── template-engine.js          # Handlebars
 ├── type-mapper.js              # JSON Schema types to C# types
 ├── DESIGN.md
-├── NUGET_PUBLISHING.md         # manual pack/publish; CI does not publish
+├── NUGET_PUBLISHING.md         # GitHub Packages on main; manual publish for other feeds
 ├── README.md
 └── templates/
     ├── csproj.hbs
@@ -54,7 +54,7 @@ There is no `--domain` flag. Omit `--event` to generate every production schema.
 | `--output <dir>` | required |
 | `--event <schema>` | all production schemas |
 | `--namespace <ns>` | `EventContracts` (also the package id) |
-| `--version <ver>` | `2.0.0` |
+| `--version <ver>` | latest `eventcontracts/v*` tag, or the baseline in `version.props` |
 | `--authors <name>` | Carlos Souto |
 | `--company <name>` | Carlos Souto |
 
@@ -99,4 +99,4 @@ public record OrderCreated(
 
 Optional properties are nullable. The project targets `net10.0`.
 
-Publishing that package is manual. See [NUGET_PUBLISHING.md](NUGET_PUBLISHING.md). CI does not push it.
+A push to `main` publishes that package to GitHub Packages and tags `eventcontracts/vX.Y.Z` after the push succeeds. `version.props` is only the `2.0.0` baseline used when no tag exists. See [NUGET_PUBLISHING.md](NUGET_PUBLISHING.md).

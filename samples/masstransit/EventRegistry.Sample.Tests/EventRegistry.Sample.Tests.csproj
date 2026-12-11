@@ -25,7 +25,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EventRegistry.Sample\EventRegistry.Sample.csproj" />
-    <ProjectReference Include="..\..\..\generated\dotnet\EventContracts\EventContracts.csproj" />
+    <ProjectReference Include="../../../generated/dotnet/EventContracts/EventContracts.csproj"
+                      Condition="'$(UseLocalContracts)' == 'true'" />
+    <PackageReference Include="EventContracts" Version="$(EventContractsPackageVersion)"
+                      Condition="'$(UseLocalContracts)' != 'true'" />
   </ItemGroup>
 
 </Project>

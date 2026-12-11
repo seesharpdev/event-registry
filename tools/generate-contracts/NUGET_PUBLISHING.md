@@ -1,6 +1,10 @@
 # NuGet Publishing Guide
 
-This guide explains how to publish the generated `EventContracts` contracts package yourself. Publishing is manual. CI packs the project as a build check but never pushes it to NuGet, GitHub Packages, or Azure Artifacts.
+`main` publishes `EventContracts` to GitHub Packages. The release record is the git tag `eventcontracts/vX.Y.Z`, created only after that publish succeeds. The workflow does not commit to `main`.
+
+[version.props](version.props) holds the baseline `2.0.0`. It is used only when no `eventcontracts/v*` tag exists. After the first release, the latest tag is the version generators write unless `--version` is passed.
+
+You can still pack or push to another feed with `tools/publish-nuget.js`.
 
 ## Quick Start
 
@@ -60,58 +64,50 @@ node tools/publish-nuget.js \
   --api-key <pat>
 ```
 
-### GitHub Packages (Private)
+### GitHub Packages
 
-**Setup:**
-1. Generate a Personal Access Token with `write:packages` scope
-2. Authenticate: `dotnet nuget add source https://nuget.pkg.github.com/OWNER/index.json -n github -u USERNAME -p TOKEN`
+`main` publishes here with `GITHUB_TOKEN`. A manual push uses a personal access token with `write:packages` and a username:
 
-**Publish:**
 ```bash
 node tools/publish-nuget.js \
   --output ./generated/dotnet \
   --version 2.0.0 \
-  --feed https://nuget.pkg.github.com/myorg/index.json \
+  --feed https://nuget.pkg.github.com/seesharpdev/index.json \
+  --username seesharpdev \
+  --fail-if-exists \
   --api-key <github-token>
 ```
 
-## Versioning Strategy
+`--fail-if-exists` stops when that version is already on the feed. `2.0.0` in the example is the baseline in `version.props`. CI chooses the version; pass `--version` only for a manual push.
 
-Follow semantic versioning (MAJOR.MINOR.PATCH):
+Installing the package also needs a token with `read:packages`, including when the package is public. Pull-request builds do not use this feed. They pack a prerelease into a local folder.
 
-- **MAJOR** - Breaking changes (new event versions, removed events)
-  - Example: `1.0.0` → `2.0.0`
-  - When: Adding v2 of an event with breaking schema changes
+## Versioning
 
-- **MINOR** - New features (new events, new optional fields)
-  - Example: `1.0.0` → `1.1.0`
-  - When: Adding a new event type (e.g., `PaymentProcessed`)
+The next version is the latest `eventcontracts/vX.Y.Z` tag plus one bump. With no tag, the version stays the `2.0.0` baseline and that baseline is what the first push publishes.
 
-- **PATCH** - Bug fixes (documentation, metadata)
-  - Example: `1.0.0` → `1.0.1`
-  - When: Fixing XML comments or descriptions
+| Diff since the latest tag | Bump |
+|---|---|
+| Breaking schema change, or a schema file removed | major (`2.0.0` → `3.0.0`) |
+| New schema, or a compatible edit of an existing schema | minor (`2.0.0` → `2.1.0`) |
+| Any other diff | patch (`2.0.0` → `2.0.1`) |
+| No diff | do not publish |
 
-### Version Examples
+A new event version folder is a new schema, so it is a minor bump. The previous schema version stays in the package. An in-place break of a published schema still fails the compatibility check before merge.
 
-The generator's package version is `2.0.0` (`DEFAULT_PACKAGE_VERSION` in `defaults.js`).
-
-```bash
-# Current package
-node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.0 --api-key $KEY
-
-# Add new event (OrderShipped)
-node tools/publish-nuget.js --output ./generated/dotnet --version 2.1.0 --api-key $KEY
-
-# Fix documentation
-node tools/publish-nuget.js --output ./generated/dotnet --version 2.1.1 --api-key $KEY
-
-# Breaking change
-node tools/publish-nuget.js --output ./generated/dotnet --version 3.0.0 --api-key $KEY
-```
+`node tools/generate-contracts/resolve-package-version.js` prints the decision as JSON. `--notes` prints the GitHub Release body.
 
 ## CI
 
-CI packs the generated project as a build check and does not push it. The contract-generation workflow runs `dotnet pack` and uploads the package as a workflow artifact. Pushing to a feed stays a local `tools/publish-nuget.js` command.
+On a push to `main`, after the sample tests pass, the publish job:
+
+1. Resolves the version from the tags. The checkout fetches tags.
+2. Publishes with `tools/publish-nuget.js`. The package records the commit it was packed from. If that version is already on GitHub Packages, the job exits `2`. It then creates the missing tag only when the recorded commit is the current one. A later commit is not tagged. If the tag already exists, the job fails and does not overwrite it.
+3. Creates the tag and GitHub Release after a new publish, or when recovering the missing tag for this same commit.
+
+The publish job is the only job with `contents: write` and `packages: write`. A concurrency group runs one publish at a time. `workflow_dispatch` builds and packs, and does not publish.
+
+Pull requests pack `X.Y.Z-pr.<pull request number>` into `generated/nuget-feed` and build every generated consumer project against `generated/nuget.config`. `UseLocalContracts` is unset, so a failed pack or restore fails the job.
 
 ## Package Contents
 
@@ -125,6 +121,8 @@ The published package includes:
 
 ## Consuming the Package
 
+The released version is the latest `eventcontracts/v*` tag. `2.0.0` below is the baseline from `version.props`, used before that tag exists.
+
 **Install:**
 ```bash
 dotnet add package EventContracts --version 2.0.0
@@ -133,6 +131,35 @@ dotnet add package EventContracts --version 2.0.0
 **In csproj:**
 ```xml
 <PackageReference Include="EventContracts" Version="2.0.0" />
+```
+
+Generated consumer projects already contain that reference. `dotnet build -p:UseLocalContracts=true` uses the local generated project instead.
+
+**GitHub Packages source.** A nuget.org-only restore fails with `NU1101`. Put this `nuget.config` next to the consuming project. `%GITHUB_TOKEN%` is a token with `read:packages`. Do not commit the token.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="github" value="https://nuget.pkg.github.com/seesharpdev/index.json" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <github>
+      <add key="Username" value="seesharpdev" />
+      <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
+    </github>
+  </packageSourceCredentials>
+  <packageSourceMapping>
+    <packageSource key="github">
+      <package pattern="EventContracts" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
 ```
 
 **Use in code:**
@@ -151,18 +178,23 @@ var order = new OrderCreated(
 
 ## Troubleshooting
 
-### Package Already Exists
+### Package already published, tag missing
 
-NuGet.org doesn't allow republishing the same version. Increment the version:
+NuGet and GitHub Packages both refuse to overwrite a version. If the package publish succeeded and the tag step did not, later runs keep resolving the same version, because the tag is what advances it.
+
+The published package records the commit it was packed from. CI exits `2` and creates `eventcontracts/vX.Y.Z` only when that commit is the current one. If `main` has moved, CI fails and does not tag the later commit. Create the tag for the recorded commit:
+
 ```bash
-node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.1 --api-key $KEY
+gh release create eventcontracts/v2.0.0 --target <SHA> --title "EventContracts 2.0.0"
 ```
+
+The error names that SHA when the package contains it. Publishing a different version by hand does not repair the missing tag. `2.0.0` in the example is the baseline. Use the version named in the error.
 
 ### Authentication Failed
 
 - Verify API key has correct permissions
 - For Azure Artifacts, ensure PAT has `Packaging (Read & Write)`
-- For GitHub Packages, ensure token has `write:packages` scope
+- For GitHub Packages, the token needs `write:packages` to publish and `read:packages` to install. CI uses `GITHUB_TOKEN` and does not need a personal access token.
 
 ### Build Warnings
 
@@ -175,12 +207,11 @@ Add to csproj.hbs template if desired.
 
 ## Best Practices
 
-1. **Always test with --dry-run first**
-2. **Tag releases in Git** matching package version
-3. **Document breaking changes** in release notes
-4. **Publish manually** from a commit you have reviewed. CI packs the project and does not push it
-5. **Keep registry URL updated** in csproj template
-6. **Review package contents** with NuGet Package Explorer
+1. **Always test with --dry-run first** when publishing to a feed other than the CI job
+2. **Let CI create the `eventcontracts/v*` tag** after a successful GitHub Packages publish
+3. **Read the bump** from `resolve-package-version.js` before a manual publish
+4. **Keep the repository URL** in the contract project so GitHub links the package to this repo
+5. **Review package contents** with NuGet Package Explorer
 
 ## Related Documentation
 

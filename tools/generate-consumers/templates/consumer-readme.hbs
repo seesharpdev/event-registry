@@ -77,10 +77,16 @@ Add to `appsettings.json`:
 
 This project references the `{{contractsPackageId}}` NuGet package which contains strongly-typed event contracts.
 
-Update the package version in the `.csproj` file to get the latest events:
+The project references `{{contractsPackageId}}` {{contractsPackageVersion}}. That version is the latest `eventcontracts/v*` tag, or the baseline in `version.props` when no tag exists.
 
 ```xml
 <PackageReference Include="{{contractsPackageId}}" Version="{{contractsPackageVersion}}" />
+```
+
+To compile against contracts generated in this repository instead of the package:
+
+```bash
+dotnet build -p:UseLocalContracts=true
 ```
 
 ## Testing
