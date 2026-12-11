@@ -3,6 +3,7 @@ const os = require('os');
 const path = require('path');
 const { eventsDirectory, findAllSchemas, loadJsonFile, parseEventPath } = require('../validate-schema-helpers');
 const { toCSharpNamespace } = require('./type-mapper');
+const { DEFAULT_PACKAGE_VERSION } = require('./defaults');
 const {
   assertProjectInsideOutput,
   clearGeneratedSources,
@@ -161,7 +162,7 @@ test('regeneration keeps hand-written files and writes both OrderCreated version
   expect(ok).toBe(true);
   expect(fs.readFileSync(handwritten, 'utf8')).toBe('hand written');
   expect(fs.readFileSync(path.join(projectDir, 'EventContracts.csproj'), 'utf8'))
-    .toContain('<Version>2.0.0</Version>');
+    .toContain(`<Version>${DEFAULT_PACKAGE_VERSION}</Version>`);
   expect(fs.existsSync(path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs'))).toBe(true);
   expect(fs.existsSync(path.join(projectDir, 'Orders', 'V2', 'OrderCreated.cs'))).toBe(true);
 });

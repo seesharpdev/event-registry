@@ -177,12 +177,12 @@ A restore that only knows nuget.org fails with `NU1101` because `EventContracts`
 <configuration>
   <packageSources>
     <clear />
-    <add key="github" value="https://nuget.pkg.github.com/seesharpdev/index.json" />
+    <add key="github" value="https://nuget.pkg.github.com/OWNER/index.json" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceCredentials>
     <github>
-      <add key="Username" value="seesharpdev" />
+      <add key="Username" value="OWNER" />
       <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
     </github>
   </packageSourceCredentials>

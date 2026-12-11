@@ -70,7 +70,7 @@ test('generated consumer project uses the contracts package version from default
       '--service',
       'ledger-service',
       '--version',
-      '2.0.0'
+      DEFAULT_PACKAGE_VERSION
     ], { cwd: repoRoot, stdio: 'pipe' });
 
     const reference =
@@ -89,7 +89,10 @@ test('generated consumer project uses the contracts package version from default
       `<PackageReference Include="${DEFAULT_NAMESPACE}" Version="${DEFAULT_PACKAGE_VERSION}" />`
     );
     expect(readme).toContain('UseLocalContracts=true');
-    expect(DEFAULT_PACKAGE_VERSION).toBe('2.0.0');
+    const props = fs.readFileSync(path.join(repoRoot, 'tools', 'generate-contracts', 'version.props'), 'utf8');
+    expect(DEFAULT_PACKAGE_VERSION).toBe(
+      props.match(/<EventContractsPackageVersion>([^<]+)</)[1].trim()
+    );
     expect(csproj).not.toContain('Version="1.0.0"');
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
@@ -514,7 +517,7 @@ describe('--check does not regenerate', () => {
     outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
     fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'events-'));
     eventsDir = writeFixtureRegistry(fixtureRoot);
-    const generated = run('--service', 'ledger-service', '--version', '2.0.0');
+    const generated = run('--service', 'ledger-service', '--version', DEFAULT_PACKAGE_VERSION);
     expect(generated.status).toBe(0);
     consumerPath = path.join(outputDir, 'ledger-service', 'Consumers', 'ParcelNotedConsumer.cs');
   });

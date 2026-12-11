@@ -353,6 +353,57 @@ function nextLink(header) {
 }
 
 /**
+ * @param {string} token
+ * @returns {Record<string, string>}
+ */
+function githubApiHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'event-registry'
+  };
+}
+
+/**
+ * The packages API has separate routes for a user and an organization. The wrong one is a 404,
+ * which looks the same as a package that does not exist.
+ * @param {string|undefined} accountType The `type` field of GET /users/{owner}
+ * @returns {'orgs'|'users'}
+ */
+function ownerKindFromType(accountType) {
+  return accountType === 'Organization' ? 'orgs' : 'users';
+}
+
+/**
+ * @param {string} owner
+ * @param {'orgs'|'users'} kind
+ * @param {string} packageId
+ * @returns {string}
+ */
+function packageVersionsUrl(owner, kind, packageId) {
+  return `https://api.github.com/${kind}/${encodeURIComponent(owner)}/packages/nuget/${encodeURIComponent(packageId)}/versions?per_page=100`;
+}
+
+/**
+ * Whether the feed owner is a user or an organization. A failed lookup throws, so a missing
+ * owner is never read as a package with no versions.
+ * @param {string} owner
+ * @param {string} token
+ * @returns {Promise<'orgs'|'users'>}
+ */
+async function githubOwnerKind(owner, token) {
+  const response = await fetch(`https://api.github.com/users/${encodeURIComponent(owner)}`, {
+    headers: githubApiHeaders(token)
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 200);
+    throw new Error(`GitHub owner lookup failed for ${owner} (${response.status}): ${detail}`);
+  }
+  const account = await response.json();
+  return ownerKindFromType(account && account.type);
+}
+/**
  * Package versions already on GitHub Packages. An unknown package is an empty list.
  * @param {string} owner
  * @param {string} packageId
@@ -361,16 +412,10 @@ function nextLink(header) {
  */
 async function githubPackageVersions(owner, packageId, token) {
   const versions = [];
-  let url = `https://api.github.com/users/${encodeURIComponent(owner)}/packages/nuget/${encodeURIComponent(packageId)}/versions?per_page=100`;
+  const kind = await githubOwnerKind(owner, token);
+  let url = packageVersionsUrl(owner, kind, packageId);
   while (url) {
-    const response = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'event-registry'
-      }
-    });
+    const response = await fetch(url, { headers: githubApiHeaders(token) });
     if (response.status === 404) {
       return [];
     }
@@ -655,8 +700,11 @@ module.exports = {
   alreadyPublishedMessage,
   commitFromNuspec,
   commitFromPackage,
+  githubPackageVersions,
   ownerFromGitHubFeed,
   pushIsConflict,
   versionIsListed,
-  nextLink
+  nextLink,
+  ownerKindFromType,
+  packageVersionsUrl
 };

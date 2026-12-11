@@ -7,8 +7,7 @@
  * version.props is only the baseline used when that tag does not exist yet.
  * The next version adds one bump from the diff since that tag:
  * breaking change or removed schema → major, additive schema change → minor,
- * any other change under events/, tools/generate-contracts/, or
- * tools/publish-nuget.js → patch. Anything else does not publish.
+ * any other change under a RELEASE_PATHS entry → patch. Anything else does not publish.
  */
 
 const fs = require('fs');
@@ -22,11 +21,22 @@ const SCHEMA_PATH = /^events\/[^/]+\/[^/]+\/v\d+\/schema\.json$/;
 const PRERELEASE_LABEL = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/;
 
 // The only paths that can publish a new EventContracts version.
-// A directory entry matches by prefix. The publish script is an exact path.
+// A directory entry matches by prefix. The other entries are exact paths.
+//
+// A release happens only when the package contents can change. So the list holds the schemas,
+// the generator, the publish script, and the one shared helper the generator loads
+// (validate-schema-helpers.js: findAllSchemas, parseEventPath, eventsDirectory decide which
+// schemas become which C# types).
+//
+// tools/check-compatibility.js is left out on purpose. resolve-package-version.js uses it only
+// to classify a schema diff as major, minor, or patch. It writes nothing into the package, so
+// editing it cannot change a single generated file and would only publish an identical package.
+// resolve-package-version.test.js fails if a file the generator loads is missing from this list.
 const RELEASE_PATHS = [
   'events/',
   'tools/generate-contracts/',
-  'tools/publish-nuget.js'
+  'tools/publish-nuget.js',
+  'tools/validate-schema-helpers.js'
 ];
 
 /**
@@ -340,7 +350,7 @@ function renderNotes(result) {
   }));
 
   if (result.bump === 'patch') {
-    lines.push('No schema bump. Publishing a patch for changes under events/, tools/generate-contracts/, or tools/publish-nuget.js.');
+    lines.push('No schema bump. Publishing a patch for changes under ' + RELEASE_PATHS.join(', ') + '.');
     lines.push('');
   }
   if (result.bump === 'none') {
@@ -369,13 +379,16 @@ function appendList(lines, title, items) {
 /**
  * @param {string} file
  * @param {object} result
+ * @param {string} packageId
  */
-function writeGithubOutput(file, result) {
+function writeGithubOutput(file, result, packageId) {
   const lines = [
     `version=${result.version}`,
     `publish=${result.publish}`,
     `bump=${result.bump}`,
-    `released=${result.released}`
+    `released=${result.released}`,
+    `package-id=${packageId}`,
+    `release-tag=${TAG_PREFIX}${result.version}`
   ];
   fs.appendFileSync(file, `${lines.join('\n')}\n`);
 }
@@ -435,7 +448,9 @@ function main(argv) {
   }
   const result = withPrerelease(resolved, options.prerelease);
   if (options.githubOutput) {
-    writeGithubOutput(options.githubOutput, result);
+    // Loaded here because defaults.js requires this module for the baseline version.
+    const { resolvePackageId } = require('./defaults');
+    writeGithubOutput(options.githubOutput, result, resolvePackageId());
   }
   process.stdout.write(`${JSON.stringify({
     previous: result.previous,
@@ -447,6 +462,22 @@ function main(argv) {
   })}\n`);
 }
 
+module.exports = {
+  RELEASE_PATHS,
+  TAG_PREFIX,
+  appendList,
+  bumpVersion,
+  classifyDiff,
+  pathAffectsRelease,
+  readBaselineVersion,
+  releasedPackageVersion,
+  renderNotes,
+  resolvePackageVersion,
+  withPrerelease,
+  writeGithubOutput
+};
+
+// Last, so a module that requires this one while main runs (defaults.js) sees the exports.
 if (require.main === module) {
   try {
     main(process.argv.slice(2));
@@ -455,16 +486,3 @@ if (require.main === module) {
     process.exit(1);
   }
 }
-
-module.exports = {
-  TAG_PREFIX,
-  appendList,
-  bumpVersion,
-  classifyDiff,
-  readBaselineVersion,
-  releasedPackageVersion,
-  renderNotes,
-  resolvePackageVersion,
-  withPrerelease,
-  writeGithubOutput
-};

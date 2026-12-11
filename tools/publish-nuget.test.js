@@ -2,10 +2,10 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { ALREADY_PUBLISHED_EXIT, alreadyPublishedMessage, commitFromNuspec, commitFromPackage, nextLink, ownerFromGitHubFeed, pushIsConflict, versionIsListed } = require('./publish-nuget');
+const { ALREADY_PUBLISHED_EXIT, alreadyPublishedMessage, commitFromNuspec, commitFromPackage, githubPackageVersions, nextLink, ownerFromGitHubFeed, ownerKindFromType, packageVersionsUrl, pushIsConflict, versionIsListed } = require('./publish-nuget');
 
 test('a GitHub Packages feed URL yields its owner', () => {
-  expect(ownerFromGitHubFeed('https://nuget.pkg.github.com/seesharpdev/index.json')).toBe('seesharpdev');
+  expect(ownerFromGitHubFeed('https://nuget.pkg.github.com/example-org/index.json')).toBe('example-org');
   expect(ownerFromGitHubFeed('https://api.nuget.org/v3/index.json')).toBeNull();
 });
 
@@ -33,7 +33,7 @@ test('an existing package tells the reader to create the missing tag', () => {
 });
 
 test('commitFromNuspec reads the repository commit', () => {
-  const xml = '<package><metadata><repository type="git" url="https://github.com/seesharpdev/event-registry" commit="ABCDEF0" /></metadata></package>';
+  const xml = '<package><metadata><repository type="git" url="https://github.com/example-org/event-registry" commit="ABCDEF0" /></metadata></package>';
   expect(commitFromNuspec(xml)).toBe('abcdef0');
   expect(commitFromNuspec('<repository type="git" />')).toBeNull();
 });
@@ -58,7 +58,7 @@ test('commitFromPackage reads the commit from a packed nupkg', () => {
     <PackageId>EventContracts</PackageId>
     <Version>2.0.0</Version>
     <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/seesharpdev/event-registry</RepositoryUrl>
+    <RepositoryUrl>https://github.com/example-org/event-registry</RepositoryUrl>
     <RepositoryCommit>${commit}</RepositoryCommit>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
@@ -72,3 +72,81 @@ test('commitFromPackage reads the commit from a packed nupkg', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }, 120000);
+
+test('the package route follows the owner type', () => {
+  expect(ownerKindFromType('Organization')).toBe('orgs');
+  expect(ownerKindFromType('User')).toBe('users');
+  expect(ownerKindFromType(undefined)).toBe('users');
+  expect(packageVersionsUrl('example-org', 'orgs', 'EventContracts'))
+    .toBe('https://api.github.com/orgs/example-org/packages/nuget/EventContracts/versions?per_page=100');
+  expect(packageVersionsUrl('someone', 'users', 'EventContracts'))
+    .toBe('https://api.github.com/users/someone/packages/nuget/EventContracts/versions?per_page=100');
+});
+
+describe('githubPackageVersions', () => {
+  const originalFetch = global.fetch;
+
+  /**
+   * @param {Record<string, { status: number, body?: unknown }>} routes
+   * @returns {string[]} the URLs that were requested
+   */
+  function stubFetch(routes) {
+    const requested = [];
+    global.fetch = jest.fn(async url => {
+      requested.push(url);
+      const route = routes[url];
+      if (!route) {
+        return { ok: false, status: 404, headers: { get: () => null }, text: async () => 'Not Found' };
+      }
+      return {
+        ok: route.status >= 200 && route.status < 300,
+        status: route.status,
+        headers: { get: () => null },
+        text: async () => JSON.stringify(route.body || {}),
+        json: async () => route.body
+      };
+    });
+    return requested;
+  }
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  test('an organization owner is listed through /orgs', async () => {
+    const requested = stubFetch({
+      'https://api.github.com/users/example-org': { status: 200, body: { type: 'Organization' } },
+      'https://api.github.com/orgs/example-org/packages/nuget/EventContracts/versions?per_page=100': {
+        status: 200,
+        body: [{ name: '2.1.0' }]
+      }
+    });
+    await expect(githubPackageVersions('example-org', 'EventContracts', 'token')).resolves.toEqual([{ name: '2.1.0' }]);
+    expect(requested[1]).toContain('/orgs/example-org/');
+  });
+
+  test('a user owner is listed through /users', async () => {
+    const requested = stubFetch({
+      'https://api.github.com/users/someone': { status: 200, body: { type: 'User' } },
+      'https://api.github.com/users/someone/packages/nuget/EventContracts/versions?per_page=100': {
+        status: 200,
+        body: [{ name: '2.0.0' }]
+      }
+    });
+    await expect(githubPackageVersions('someone', 'EventContracts', 'token')).resolves.toEqual([{ name: '2.0.0' }]);
+    expect(requested[1]).toContain('/users/someone/');
+  });
+
+  test('a package that does not exist yet is an empty list', async () => {
+    stubFetch({
+      'https://api.github.com/users/example-org': { status: 200, body: { type: 'Organization' } }
+    });
+    await expect(githubPackageVersions('example-org', 'EventContracts', 'token')).resolves.toEqual([]);
+  });
+
+  test('an owner that cannot be looked up is an error, not an empty list', async () => {
+    stubFetch({});
+    await expect(githubPackageVersions('missing-owner', 'EventContracts', 'token'))
+      .rejects.toThrow(/owner lookup failed for missing-owner \(404\)/);
+  });
+});

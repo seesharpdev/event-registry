@@ -41,7 +41,7 @@ This is a Git-based event registry for a message-driven system using Amazon MQ (
 ## Technology Specifics
 
 ### Language Versions
-- Node.js 20+
+- Node.js 22+ (CI uses the version in `.node-version`, currently 24)
 - TypeScript 5.x
 - .NET 10+
 - AWS CDK 2.x
