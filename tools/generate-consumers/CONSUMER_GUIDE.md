@@ -168,6 +168,37 @@ dotnet build -p:UseLocalContracts=true
 
 That uses `../dotnet/EventContracts` and does not restore the package. The MassTransit sample sets `UseLocalContracts` so a clean clone builds after `npm run generate`.
 
+### Restore from GitHub Packages
+
+A restore that only knows nuget.org fails with `NU1101` because `EventContracts` is published to GitHub Packages. Add this `nuget.config` next to the project. The password is a GitHub token with `read:packages` in the `GITHUB_TOKEN` environment variable. Do not commit the token.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="github" value="https://nuget.pkg.github.com/seesharpdev/index.json" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <github>
+      <add key="Username" value="seesharpdev" />
+      <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
+    </github>
+  </packageSourceCredentials>
+  <packageSourceMapping>
+    <packageSource key="github">
+      <package pattern="EventContracts" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+`packageSourceMapping` sends `EventContracts` to GitHub Packages and every other package to nuget.org. Pull-request CI does not use this feed. It packs a prerelease into a local folder.
+
 ### 2. Implement Business Logic
 
 Replace the `TODO` comments with your actual implementation. Each version has its own `Consume` method:

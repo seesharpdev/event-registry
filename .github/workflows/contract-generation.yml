@@ -117,24 +117,41 @@ jobs:
         run: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet --version "${{ steps.version.outputs.version }}"
 
       - name: Publish to GitHub Packages
+        id: publish
         if: steps.version.outputs.publish == 'true'
         env:
           NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set +e
           node tools/publish-nuget.js \
             --output ./generated/dotnet \
             --version "${{ steps.version.outputs.version }}" \
             --feed "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
             --username "${{ github.repository_owner }}" \
             --fail-if-exists
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "state=published" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 2 ]; then
+            echo "state=already-published" >> "$GITHUB_OUTPUT"
+            echo "EventContracts ${{ steps.version.outputs.version }} is already published. The tag step will create the missing tag."
+          else
+            exit "$code"
+          fi
 
       - name: Tag the release
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.publish == 'true' && (steps.publish.outputs.state == 'published' || steps.publish.outputs.state == 'already-published')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          tag="eventcontracts/v${{ steps.version.outputs.version }}"
+          if git rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
+            echo "::error::${tag} already exists. Not overwriting the package or the tag."
+            exit 1
+          fi
           node tools/generate-contracts/resolve-package-version.js --notes > release-notes.md
-          gh release create "eventcontracts/v${{ steps.version.outputs.version }}" \
+          gh release create "$tag" \
             --title "EventContracts ${{ steps.version.outputs.version }}" \
             --notes-file release-notes.md \
             --target "${GITHUB_SHA}"

@@ -193,6 +193,26 @@ function versionIsListed(versions, version) {
 }
 
 /**
+ * Exit code when the version is already on GitHub Packages.
+ * CI uses it to create the missing tag instead of publishing again.
+ */
+const ALREADY_PUBLISHED_EXIT = 2;
+
+/**
+ * @param {string} packageId
+ * @param {string} version
+ * @returns {string}
+ */
+function alreadyPublishedMessage(packageId, version) {
+  const tag = `eventcontracts/v${version}`;
+  return [
+    `${packageId} ${version} is already published to GitHub Packages. Not overwriting.`,
+    `The next version is computed from the tag ${tag}. If that tag is missing, create it for the commit that published this package:`,
+    `gh release create ${tag} --target <SHA> --title "${packageId} ${version}"`
+  ].join('\n');
+}
+
+/**
  * @param {string|null} header
  * @returns {string|null}
  */
@@ -260,8 +280,19 @@ async function assertGitHubVersionAvailable(owner, packageId, version, token) {
     return;
   }
   if (versionIsListed(versions, version)) {
-    console.error(`❌ ${packageId} ${version} is already published to GitHub Packages. Not overwriting, and not tagging.`);
-    process.exit(1);
+    console.error(`❌ ${alreadyPublishedMessage(packageId, version)}`);
+    process.exit(ALREADY_PUBLISHED_EXIT);
+  }
+}
+
+function removeGitHubSource(sourceName) {
+  if (!sourceName) {
+    return;
+  }
+  try {
+    execFileSync('dotnet', ['nuget', 'remove', 'source', sourceName], { stdio: 'ignore' });
+  } catch {
+    // The source is already gone.
   }
 }
 
@@ -383,11 +414,12 @@ async function main() {
     process.exit(1);
   }
 
+  let sourceName = null;
   try {
     if (githubOwner) {
       const username = options.username || githubOwner;
       console.log(`\n📤 Publishing to ${feedUrl}...`);
-      const sourceName = addGitHubSource(feedUrl, username, apiKey);
+      sourceName = addGitHubSource(feedUrl, username, apiKey);
       const pushArgs = ['nuget', 'push', nupkgPath, '--source', sourceName];
       if (!options.failIfExists) {
         pushArgs.push('--skip-duplicate');
@@ -406,11 +438,14 @@ async function main() {
   } catch (error) {
     console.error('\n❌ Failed to publish package');
     if (options.failIfExists) {
-      console.error(`   ${packageId} ${packageVersion} was not overwritten. If it is already on the feed, delete that version or publish a new one.`);
+      console.error(alreadyPublishedMessage(packageId, packageVersion));
     } else {
       console.error('   Check your API key and feed URL');
     }
+    removeGitHubSource(sourceName);
     process.exit(1);
+  } finally {
+    removeGitHubSource(sourceName);
   }
 }
 
@@ -422,6 +457,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  ALREADY_PUBLISHED_EXIT,
+  alreadyPublishedMessage,
   ownerFromGitHubFeed,
   versionIsListed,
   nextLink

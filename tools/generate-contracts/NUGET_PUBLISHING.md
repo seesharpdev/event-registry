@@ -102,9 +102,8 @@ A new event version folder is a new schema, so it is a minor bump. The previous 
 On a push to `main`, after the sample tests pass, the publish job:
 
 1. Resolves the version from the tags. The checkout fetches tags.
-2. Fails if that version is already on GitHub Packages.
-3. Packs and publishes with `tools/publish-nuget.js`.
-4. Creates the tag and GitHub Release only after the publish succeeds.
+2. Publishes with `tools/publish-nuget.js`. If that version is already on GitHub Packages and the tag is missing, the job creates the tag instead of publishing again. If the tag already exists, the job fails and does not overwrite it.
+3. Creates the tag and GitHub Release only after the publish succeeds, or when recovering the missing tag.
 
 The publish job is the only job with `contents: write` and `packages: write`. A concurrency group runs one publish at a time. `workflow_dispatch` builds and packs, and does not publish.
 
@@ -136,6 +135,33 @@ dotnet add package EventContracts --version 2.0.0
 
 Generated consumer projects already contain that reference. `dotnet build -p:UseLocalContracts=true` uses the local generated project instead.
 
+**GitHub Packages source.** A nuget.org-only restore fails with `NU1101`. Put this `nuget.config` next to the consuming project. `%GITHUB_TOKEN%` is a token with `read:packages`. Do not commit the token.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="github" value="https://nuget.pkg.github.com/seesharpdev/index.json" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <github>
+      <add key="Username" value="seesharpdev" />
+      <add key="ClearTextPassword" value="%GITHUB_TOKEN%" />
+    </github>
+  </packageSourceCredentials>
+  <packageSourceMapping>
+    <packageSource key="github">
+      <package pattern="EventContracts" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
 **Use in code:**
 ```csharp
 using EventContracts.Orders.V1;
@@ -152,13 +178,17 @@ var order = new OrderCreated(
 
 ## Troubleshooting
 
-### Package Already Exists
+### Package already published, tag missing
 
-NuGet refuses to overwrite a version. GitHub Packages behaves the same way. CI fails with `Not overwriting, and not tagging` when the version is already there. Publish the next version instead of reusing one:
+NuGet and GitHub Packages both refuse to overwrite a version. If the package publish succeeded and the tag step did not, later runs keep resolving the same version, because the tag is what advances it. CI then exits `2` and creates the missing tag for the current commit.
+
+To do that by hand for the commit that published the package:
 
 ```bash
-node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.1 --api-key $KEY
+gh release create eventcontracts/v2.0.0 --target <SHA> --title "EventContracts 2.0.0"
 ```
+
+Publishing a different version by hand does not repair the missing tag. `2.0.0` in the example is the baseline. Use the version named in the error.
 
 ### Authentication Failed
 
