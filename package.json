@@ -9,6 +9,7 @@
     "validate": "node tools/validate-schema.js --all",
     "validate-naming": "node tools/validate-schema.js --check-naming",
     "validate-examples": "node tools/validate-schema.js --validate-examples",
+    "validate-services": "node tools/validate-schema.js --check-services",
     "compatibility": "node tools/check-compatibility.js --all",
     "compatibility-changed": "node tools/check-compatibility.js --changed-only",
     "compatibility-versions": "node tools/check-compatibility.js --verify-versions",

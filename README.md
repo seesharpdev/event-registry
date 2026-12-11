@@ -30,6 +30,7 @@ npm install
 npm run validate
 npm run validate-naming
 npm run validate-examples
+npm run validate-services
 npm run compatibility
 npm run generate
 ```

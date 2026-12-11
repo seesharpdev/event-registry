@@ -6,15 +6,19 @@ on:
   pull_request:
     paths:
       - 'events/**/*.json'
+      - 'conventions/services.json'
       - 'tools/**'
       - '.github/workflows/**'
+      - '.github/CODEOWNERS'
   push:
     branches:
       - main
     paths:
       - 'events/**/*.json'
+      - 'conventions/services.json'
       - 'tools/**'
       - '.github/workflows/**'
+      - '.github/CODEOWNERS'
 
 jobs:
   validate-schemas:
@@ -44,6 +48,13 @@ jobs:
         run: |
           cd tools
           npm test
+
+      # Runs first so a broken services list or a domain without a CODEOWNERS entry is
+      # named directly. A job stops at its first failed step. "Validate all schemas"
+      # then fails an event whose owner or consumer is not in the list.
+      - name: Check services list and CODEOWNERS
+        run: |
+          node tools/validate-schema.js --check-services
 
       - name: Validate all schemas
         run: |

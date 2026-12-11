@@ -56,6 +56,21 @@ function isLowercase(str) {
 }
 
 /**
+ * Service names are lowercase kebab-case and end in -service
+ * (see conventions/naming.md, "Service Names").
+ */
+const SERVICE_NAME_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-service$/;
+
+/**
+ * Check if a value is a valid service name
+ * @param {unknown} name
+ * @returns {boolean}
+ */
+function isValidServiceName(name) {
+  return typeof name === 'string' && SERVICE_NAME_PATTERN.test(name);
+}
+
+/**
  * Check if verb is in past tense (heuristic)
  */
 function isPastTense(verb) {
@@ -145,6 +160,136 @@ function eventsDirectory() {
 }
 
 /**
+ * Registry root for a schema path of the form
+ * {root}/events/{domain}/{EventName}/{version}/schema.json.
+ * Counting up from the file keeps the lookup independent of the working directory.
+ * @param {string} schemaPath
+ * @returns {string}
+ */
+function registryRootForSchema(schemaPath) {
+  const versionDir = path.dirname(path.resolve(schemaPath));
+  return path.resolve(versionDir, '..', '..', '..', '..');
+}
+
+/**
+ * @param {string} root
+ * @returns {string}
+ */
+function servicesFilePath(root) {
+  return path.join(root, 'conventions', 'services.json');
+}
+
+/**
+ * Load conventions/services.json.
+ * Problems with the file itself are returned in errors. They are never thrown.
+ * @param {string} root
+ * @returns {{ filePath: string, names: Set<string>, errors: string[] }}
+ */
+function loadServices(root) {
+  const filePath = servicesFilePath(root);
+  const names = new Set();
+  const errors = [];
+
+  if (!fileExists(filePath)) {
+    errors.push('conventions/services.json is missing');
+    return { filePath, names, errors };
+  }
+
+  let data;
+  try {
+    data = loadJsonFile(filePath);
+  } catch (err) {
+    errors.push(`conventions/services.json cannot be read: ${err.message}`);
+    return { filePath, names, errors };
+  }
+
+  if (!data || !Array.isArray(data.services)) {
+    errors.push('conventions/services.json must contain a "services" array');
+    return { filePath, names, errors };
+  }
+
+  data.services.forEach((entry, index) => {
+    const name = entry && typeof entry === 'object' ? entry.name : undefined;
+
+    if (typeof name !== 'string' || name === '') {
+      errors.push(`conventions/services.json services[${index}] must have a "name" string`);
+      return;
+    }
+
+    if (!isValidServiceName(name)) {
+      errors.push(
+        `conventions/services.json service "${name}" must be lowercase kebab-case ending in -service`
+      );
+    }
+
+    if (names.has(name)) {
+      errors.push(`conventions/services.json lists "${name}" more than once`);
+    }
+
+    names.add(name);
+  });
+
+  return { filePath, names, errors };
+}
+
+/**
+ * Domain folders directly under events/, derived from the folder structure.
+ * @param {string} root
+ * @returns {string[]}
+ */
+function listEventDomains(root) {
+  const eventsDir = path.join(root, 'events');
+  if (!fileExists(eventsDir)) {
+    return [];
+  }
+
+  return fs.readdirSync(eventsDir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => entry.name)
+    .sort();
+}
+
+/**
+ * Parse CODEOWNERS text into rules. Blank lines and comments are skipped.
+ * @param {string} text
+ * @returns {{ pattern: string, owners: string[] }[]}
+ */
+function parseCodeowners(text) {
+  const rules = [];
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/(^|\s)#.*$/, '').trim();
+    if (line === '') {
+      continue;
+    }
+
+    const [pattern, ...owners] = line.split(/\s+/);
+    rules.push({ pattern, owners });
+  }
+
+  return rules;
+}
+
+/**
+ * Whether a CODEOWNERS rule names an events/{domain}/ folder and has an owner.
+ * Accepts /events/{domain}, /events/{domain}/ and /events/{domain}/**.
+ * A catch-all such as * does not count as a domain entry.
+ * @param {{ pattern: string, owners: string[] }} rule
+ * @param {string} domain
+ * @returns {boolean}
+ */
+function ruleCoversDomain(rule, domain) {
+  if (rule.owners.length === 0) {
+    return false;
+  }
+
+  const normalized = rule.pattern
+    .replace(/^\//, '')
+    .replace(/\/(\*\*)?$/, '');
+  return normalized === `events/${domain}`;
+}
+
+/**
  * Recursively find production schema.json files under a directory.
  * Skips the InvalidTestEvent fixture.
  */
@@ -202,11 +347,18 @@ module.exports = {
   isCamelCase,
   isLowercase,
   isPastTense,
+  isValidServiceName,
   isValidVersionFolder,
   parseEventPath,
   isExcludedFixture,
   repositoryRoot,
   eventsDirectory,
+  registryRootForSchema,
+  servicesFilePath,
+  loadServices,
+  listEventDomains,
+  parseCodeowners,
+  ruleCoversDomain,
   findAllSchemas,
   findJsonFiles
 };

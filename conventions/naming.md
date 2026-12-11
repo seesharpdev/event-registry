@@ -36,12 +36,35 @@
 - `billing`
 - `shipping`
 - `inventory`
-- `customer-service`
+- `customer-support`
 
 ❌ **Bad**
 - `Orders` (uppercase)
 - `order_management` (underscore)
 - `allOrders` (camelCase)
+
+## Service Names
+
+Service names appear in `metadata.json` as the `owner` (the producing service) and in `consumers`. A domain is a bounded context and a service is a deployable. They are different things. One service can own events in more than one domain.
+
+### Rules
+- **Format**: lowercase kebab-case ending in `-service`
+- **Pattern**: `^[a-z][a-z0-9]*(-[a-z0-9]+)*-service$`
+- **Registration**: every service is listed once in `conventions/services.json`. An `owner` or `consumers` entry must be in that list.
+
+### Examples
+✅ **Good**
+- `orders-service`
+- `billing-service`
+- `notification-service`
+
+❌ **Bad**
+- `Orders-Service` (uppercase)
+- `orders_service` (underscore)
+- `orders` (missing the `-service` suffix)
+- `ordersService` (camelCase)
+
+`node tools/validate-schema.js --all` reports an owner or consumer that is not in the list or breaks the rule, with the `metadata.json` path. `node tools/validate-schema.js --check-services` checks the list itself.
 
 ## Property Names
 
