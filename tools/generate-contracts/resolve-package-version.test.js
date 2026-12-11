@@ -271,6 +271,25 @@ test('a publish-script test change does not publish', () => {
   }
 });
 
+test('moving a generator file out of the release path is a patch', () => {
+  const dir = makeRepo();
+  try {
+    writeRepoFile(dir, 'tools/generate-contracts/templates/enum.hbs', 'template\n');
+    tagBaseline(dir);
+    const from = path.join(dir, 'tools', 'generate-contracts', 'templates', 'enum.hbs');
+    const toDir = path.join(dir, 'docs');
+    fs.mkdirSync(toDir, { recursive: true });
+    fs.renameSync(from, path.join(toDir, 'enum.hbs'));
+    commitAll(dir, 'move template');
+    const result = resolvePackageVersion({ repoRoot: dir });
+    expect(result.bump).toBe('patch');
+    expect(result.publish).toBe(true);
+    expect(result.version).toBe('2.0.1');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('event metadata is a patch', () => {
   const dir = makeRepo();
   try {

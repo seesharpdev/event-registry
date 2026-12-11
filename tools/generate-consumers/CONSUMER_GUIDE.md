@@ -522,6 +522,8 @@ dotnet list package | grep EventContracts
 
 ### GitHub Actions
 
+[consumer-generation.yml](../../.github/workflows/consumer-generation.yml) generates consumers and pins `actions/checkout`, `actions/setup-node`, and `actions/upload-artifact` to commit SHAs. A service workflow uses those same pins, then runs the generator:
+
 ```yaml
 name: Generate and Deploy Consumers
 
@@ -536,29 +538,16 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '20'
-      
       - name: Install dependencies
         run: |
           cd tools
           npm install
-      
+
       - name: Generate consumers
         run: |
           node tools/generate-consumers/consumer-generator.js \
             --output ./generated \
             --service ${{ github.event.inputs.service }}
-      
-      - name: Upload artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: consumers
-          path: generated/${{ github.event.inputs.service }}
 ```
 
 ## Best Practices

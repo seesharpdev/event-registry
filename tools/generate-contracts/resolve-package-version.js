@@ -187,7 +187,7 @@ function readSchema(repoRoot, ref, relativePath) {
  * @returns {string[]}
  */
 function changedPaths(repoRoot, tag) {
-  const output = git(repoRoot, ['diff', '--name-only', tag, 'HEAD']);
+  const output = git(repoRoot, ['diff', '--no-renames', '--name-only', tag, 'HEAD']);
   return output.split('\n').map(line => line.trim()).filter(Boolean);
 }
 
