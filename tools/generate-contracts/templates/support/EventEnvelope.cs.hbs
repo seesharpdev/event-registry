@@ -1,0 +1,78 @@
+using System.Text.Json.Serialization;
+
+namespace {{namespace}};
+
+/// <summary>
+/// The structured form of the CloudEvents envelope: one JSON document with the attributes
+/// and the payload as <c>data</c>. It matches <c>envelope/v1/envelope.schema.json</c> in the registry.
+/// On the wire, publishers send the attributes as headers (see <see cref="CloudEventsHeaders"/>)
+/// and the body is only the payload. Use this type for documentation, HTTP and tests.
+/// </summary>
+/// <typeparam name="T">A generated event contract.</typeparam>
+public sealed record EventEnvelope<T>(
+    [property: JsonPropertyName("specversion")] string SpecVersion,
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("time")] DateTimeOffset Time,
+    [property: JsonPropertyName("datacontenttype")] string DataContentType,
+    [property: JsonPropertyName("data")] T Data)
+    where T : notnull
+{
+    /// <summary>Optional location of the registry schema of <c>data</c>.</summary>
+    [JsonPropertyName("dataschema")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DataSchema { get; init; }
+
+    /// <summary>Optional identifier of the entity the event is about.</summary>
+    [JsonPropertyName("subject")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Subject { get; init; }
+
+    /// <summary>Identifies the whole flow across services.</summary>
+    [JsonPropertyName("correlationid")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? CorrelationId { get; init; }
+
+    /// <summary>W3C Trace Context <c>traceparent</c>.</summary>
+    [JsonPropertyName("traceparent")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceParent { get; init; }
+
+    /// <summary>W3C Trace Context <c>tracestate</c>.</summary>
+    [JsonPropertyName("tracestate")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceState { get; init; }
+
+    /// <summary>
+    /// Wraps a generated contract. The type comes from <see cref="EventTypeAttribute"/>.
+    /// </summary>
+    /// <param name="data">The event payload.</param>
+    /// <param name="source">The producing service, as <c>/services/{owner}</c>.</param>
+    /// <param name="id">The message id. A new one when omitted.</param>
+    /// <param name="time">The publish time. Now when omitted.</param>
+    /// <param name="correlationId">The flow id. Defaults to <paramref name="id"/>, which starts a new flow.</param>
+    public static EventEnvelope<T> Create(
+        T data,
+        string source,
+        Guid? id = null,
+        DateTimeOffset? time = null,
+        Guid? correlationId = null)
+    {
+        var type = EventTypeAttribute.Of(typeof(T))
+            ?? throw new ArgumentException($"{typeof(T)} is not a registry event contract.", nameof(data));
+        var messageId = id ?? Guid.NewGuid();
+
+        return new EventEnvelope<T>(
+            CloudEventsHeaders.SpecVersionValue,
+            messageId,
+            source,
+            type,
+            time ?? DateTimeOffset.UtcNow,
+            CloudEventsHeaders.DataContentTypeValue,
+            data)
+        {
+            CorrelationId = correlationId ?? messageId
+        };
+    }
+}

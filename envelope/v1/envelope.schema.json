@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EventEnvelope",
+  "description": "Structured form of the CloudEvents 1.0 envelope used by the event registry. On the wire the attributes travel as message headers and the body is only the event payload (see conventions/envelope.md). This schema describes the same attributes as one JSON document, for documentation and the event catalog.",
+  "type": "object",
+  "properties": {
+    "specversion": {
+      "const": "1.0",
+      "description": "CloudEvents specification version. Always 1.0."
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique identifier of this message. Maps to the MassTransit MessageId."
+    },
+    "source": {
+      "type": "string",
+      "pattern": "^/services/[a-z][a-z0-9]*(-[a-z0-9]+)*-service$",
+      "description": "The producing service, as /services/{owner}. The owner is the service named in metadata.json and listed in conventions/services.json."
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*\\.[A-Z][A-Za-z0-9]*\\.v[0-9]+$",
+      "description": "Domain, event name and version: {domain}.{EventName}.{version}, for example orders.OrderCreated.v1. Equals the routing key and the events/ folder path."
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the message was published (RFC 3339). This is not the business timestamp inside the payload, such as createdAt."
+    },
+    "datacontenttype": {
+      "const": "application/json",
+      "description": "Media type of data. Always application/json."
+    },
+    "dataschema": {
+      "type": "string",
+      "format": "uri-reference",
+      "description": "Optional location of the registry schema.json that data conforms to."
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional identifier of the entity the event is about, for example the order id."
+    },
+    "correlationid": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Extension attribute. Identifies the whole flow across services. Maps to the MassTransit ConversationId."
+    },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+      "description": "Extension attribute. W3C Trace Context traceparent of the publishing activity. Used for distributed tracing."
+    },
+    "tracestate": {
+      "type": "string",
+      "description": "Extension attribute. W3C Trace Context tracestate. Only present together with traceparent."
+    },
+    "data": {
+      "type": "object",
+      "description": "The event payload. It validates against the schema.json of the version named by type."
+    }
+  },
+  "required": ["specversion", "id", "source", "type", "time", "datacontenttype", "data"],
+  "additionalProperties": false
+}

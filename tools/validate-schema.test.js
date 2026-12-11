@@ -70,11 +70,6 @@ function writeEvent(metadata, schemaOverrides = {}, options = {}) {
         type: 'string',
         format: 'uuid',
         description: 'Unique identifier of the order.'
-      },
-      correlationId: {
-        type: 'string',
-        format: 'uuid',
-        description: 'Unique identifier for tracing this operation across services.'
       }
     },
     required: ['orderId'],
@@ -102,31 +97,14 @@ function writeEvent(metadata, schemaOverrides = {}, options = {}) {
   return path.join(eventDir, 'schema.json');
 }
 
-test('a schema without correlationId warns and stays valid', () => {
-  const schemaPath = writeEvent({}, {
-    properties: {
-      orderId: {
-        type: 'string',
-        format: 'uuid',
-        description: 'Unique identifier of the order.'
-      }
-    }
-  });
-
-  const result = validateSchema(schemaPath);
-
-  expect(result.valid).toBe(true);
-  expect(result.warnings.some(warning => warning.includes('Missing correlationId'))).toBe(true);
-});
-
-test('a uuid correlationId does not warn', () => {
+test('a schema without correlationId does not warn, because the envelope carries it', () => {
   const result = validateSchema(writeEvent({}));
 
   expect(result.valid).toBe(true);
   expect(result.warnings.some(warning => warning.includes('correlationId'))).toBe(false);
 });
 
-test('a non-string correlationId warns', () => {
+test('a payload correlationId warns that it repeats the envelope and stays valid', () => {
   const schemaPath = writeEvent({}, {
     properties: {
       orderId: {
@@ -135,8 +113,9 @@ test('a non-string correlationId warns', () => {
         description: 'Unique identifier of the order.'
       },
       correlationId: {
-        type: 'number',
-        description: 'Trace identifier.'
+        type: 'string',
+        format: 'uuid',
+        description: 'Unique identifier for tracing this operation across services.'
       }
     }
   });
@@ -144,7 +123,7 @@ test('a non-string correlationId warns', () => {
   const result = validateSchema(schemaPath);
 
   expect(result.valid).toBe(true);
-  expect(result.warnings.some(warning => warning.includes('format "uuid"'))).toBe(true);
+  expect(result.warnings.filter(warning => warning.includes('carried by the envelope'))).toHaveLength(1);
 });
 
 test('a deprecated event that still lists consumers warns and stays valid', () => {

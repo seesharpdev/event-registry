@@ -218,6 +218,8 @@ This also enables dynamic README badge counts via a `shields.io/endpoint`.
 
 Add a check in `validate-schema.js` that warns (or errors) when a schema does not define a `correlationId` or equivalent tracing property. This can be a convention warning rather than a hard failure to ease adoption.
 
+> **Superseded (AB#493):** the correlation id now travels in the CloudEvents envelope as `correlationid`. The validator no longer warns when a schema lacks `correlationId`. It warns when a payload defines one, and `tools/validate-envelope.js` checks the envelope. See [conventions/envelope.md](../conventions/envelope.md).
+
 #### 4.6 Add `deprecatedIn` and `sunsetDate` to metadata
 
 Extend the metadata schema:
@@ -295,7 +297,9 @@ Consider defining a standard envelope that wraps all event payloads, enforcing t
 }
 ```
 
-This mirrors the **CloudEvents** specification, which has native MassTransit support.
+This mirrors the **CloudEvents** specification.
+
+> **Decision (AB#493):** the registry adopted the CloudEvents attributes, but as message headers with the payload as the body, not as a JSON envelope in the body. The sketch above is not valid CloudEvents: attribute names are lowercase (`specversion`, `correlationid`). MassTransit has no built-in CloudEvents serializer, so an earlier note here that it has native support was wrong. See [conventions/envelope.md](../conventions/envelope.md).
 
 ---
 
@@ -356,7 +360,7 @@ components:
 | **Learning curve** | Low — JSON Schema is widely known | Moderate — AsyncAPI spec has its own concepts and YAML verbosity |
 | **Ecosystem maturity** | Early / custom-built | Large OSS ecosystem, Linux Foundation project |
 | **Git-native workflow** | Yes — files in repo, PRs, CI | Yes — spec files in repo, `asyncapi` CLI in CI |
-| **CloudEvents compatibility** | Not yet (would require envelope change) | First-class support in AsyncAPI 3.0 |
+| **CloudEvents compatibility** | CloudEvents attributes as message headers (see `conventions/envelope.md`) | First-class support in AsyncAPI 3.0 |
 
 ### What AsyncAPI Does Better
 

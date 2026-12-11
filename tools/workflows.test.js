@@ -85,3 +85,15 @@ test('the notes and changelog step runs only when the version is published', () 
   expect(step).toContain('changelog-generator.js --release --out release-notes.md');
   expect(step).toContain('changelog-generator.js --history --out CHANGELOG.md');
 });
+
+test('schema validation checks the event envelopes, and runs when the envelope schema changes', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'schema-validation.yml'), 'utf8');
+  expect(text).toContain('node tools/validate-envelope.js --all');
+  expect((text.match(/'envelope\/\*\*'/g) || []).length).toBe(2);
+});
+
+test('the contract workflow runs when the envelope schema changes, because the sample tests embed it', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  expect((text.match(/'envelope\/\*\*'/g) || []).length).toBe(2);
+  expect(text).toContain('dotnet test samples/masstransit/EventRegistry.Sample.slnx');
+});

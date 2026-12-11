@@ -74,7 +74,7 @@ This is a Git-based event registry for a message-driven system using Amazon MQ (
 
 - **Backward Compatibility**: Only additive changes allowed in same major version
 - **Versioning**: Breaking changes require new version folder (v1 → v2)
-- **Required Fields**: orderId/entityId, timestamps, correlationId recommended
+- **Required Fields**: orderId/entityId and timestamps. Do not add correlationId to a schema: the CloudEvents envelope headers carry it (conventions/envelope.md)
 - **Immutability**: Published schemas (merged to main) are immutable
 - **Ownership**: Every event must have a clear owner service
 - **Examples Required**: Every schema must include at least one example

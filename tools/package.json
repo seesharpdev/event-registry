@@ -10,6 +10,7 @@
     "validate-naming": "node validate-schema.js --check-naming",
     "validate-examples": "node validate-schema.js --validate-examples",
     "validate-services": "node validate-schema.js --check-services",
+    "validate-envelope": "node validate-envelope.js --all",
     "compatibility": "node check-compatibility.js --all",
     "compatibility-changed": "node check-compatibility.js --changed-only",
     "compatibility-versions": "node check-compatibility.js --verify-versions",

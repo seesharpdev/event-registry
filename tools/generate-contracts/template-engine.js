@@ -58,6 +58,26 @@ function generateRecord(contractDef, templates) {
 }
 
 /**
+ * Files every contract depends on, written once at the root of the project:
+ * the EventType attribute, the CloudEvents header names and the structured envelope.
+ * They belong to the root namespace, so a contract in {namespace}.Orders.V1 finds them
+ * without a using.
+ * @param {string} namespace - Base namespace of the generated contracts
+ * @returns {{ fileName: string, content: string }[]}
+ */
+function generateSupportFiles(namespace) {
+  const supportDir = path.join(__dirname, 'templates', 'support');
+
+  return fs.readdirSync(supportDir)
+    .filter(name => name.endsWith('.cs.hbs'))
+    .sort()
+    .map(name => ({
+      fileName: name.slice(0, -'.hbs'.length),
+      content: Handlebars.compile(fs.readFileSync(path.join(supportDir, name), 'utf8'))({ namespace })
+    }));
+}
+
+/**
  * Generate .csproj file
  * @param {object} options - Project options
  * @param {object} templates - Compiled templates
@@ -94,5 +114,6 @@ function releaseNotesUrl(values) {
 module.exports = {
   initializeTemplates,
   generateRecord,
+  generateSupportFiles,
   generateCsproj
 };

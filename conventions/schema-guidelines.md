@@ -99,14 +99,12 @@ Every event SHOULD include:
 }
 ```
 
-### Correlation ID (for traceability)
-```json
-"correlationId": {
-  "type": "string",
-  "format": "uuid",
-  "description": "Unique identifier for tracing this operation across services."
-}
-```
+### Correlation and tracing (in the envelope, not the payload)
+
+Do not add `correlationId`, `traceId` or `source` to an event schema. Every event carries the CloudEvents attributes `correlationid` and `traceparent` as message headers, so a payload field would repeat them.
+`node tools/validate-schema.js` warns when a payload defines `correlationId`.
+
+See [envelope.md](envelope.md).
 
 ## Property Type Guidelines
 
