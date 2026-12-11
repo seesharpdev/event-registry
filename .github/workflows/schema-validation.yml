@@ -5,7 +5,7 @@ name: Schema Validation
 on:
   pull_request:
     paths:
-      - 'events/**/*.json'
+      - 'events/**'
       - 'conventions/services.json'
       - 'tools/**'
       - '.github/workflows/**'
@@ -14,7 +14,7 @@ on:
     branches:
       - main
     paths:
-      - 'events/**/*.json'
+      - 'events/**'
       - 'conventions/services.json'
       - 'tools/**'
       - '.github/workflows/**'
