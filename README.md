@@ -9,6 +9,12 @@ Schema-first event contracts for message-driven .NET systems. JSON Schemas live 
 
 Personal project, [MIT](LICENSE). Maintainer: Carlos Souto.
 
+## Why this exists
+
+Services that each keep their own copy of a message shape drift apart. A renamed field or a changed type ships in one service and breaks another.
+
+JSON Schemas in this repository are the shared contract. CI checks that they stay valid and that a published version stays compatible. Generators write the C# records and the consumer classes from those schemas.
+
 Workflows live in [`.github/workflows/`](.github/workflows/) and run on `main` and on pull requests. The badges above track the latest `main` run. A red badge means that run failed.
 
 ## Quick start
@@ -98,19 +104,21 @@ CI packs the project as a build check but never pushes it. [`tools/publish-nuget
 
 ## Architecture
 
+```mermaid
+flowchart TD
+  schemas["events/{domain}/{EventName}/vN<br/>schema.json and metadata.json"]
+  validation["Validation<br/>npm run validate<br/>npm run validate-naming<br/>npm run validate-examples"]
+  compatibility["Compatibility check<br/>npm run compatibility"]
+  generation["Contract generation<br/>npm run generate"]
+  contracts["EventContracts package<br/>generated/dotnet/EventContracts"]
+  consumers["Consumer scaffolding<br/>npm run generate-consumers"]
+  sample["MassTransit sample<br/>samples/masstransit"]
+  schemas --> validation --> compatibility --> generation --> contracts
+  contracts --> consumers
+  contracts --> sample
 ```
-events/{domain}/{EventName}/vN/schema.json
-        |
-        v
-.github/workflows  (on main and pull requests)
-  validate schemas, names, and examples
-  check compatibility
-  generate C# records
-  test the MassTransit sample
-        |
-        v
-EventContracts records, and optional MassTransit consumer scaffolding
-```
+
+[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, then tests the MassTransit sample. Consumer scaffolding is `npm run generate-consumers`.
 
 This repository does not provision a broker or generate infrastructure.
 
