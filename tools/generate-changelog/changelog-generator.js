@@ -126,8 +126,86 @@ function describeSchema(repoRoot, schemaPath, from, to, before, after) {
   analysis.breakingChanges.forEach(change => entry.changes.push({ ...change, breaking: true }));
   analysis.nonBreakingChanges.forEach(change => entry.changes.push({ ...change, breaking: false }));
   entry.warnings = analysis.warnings;
-  entry.otherEdits = entry.changes.length === 0;
+  entry.otherEdits = hasUnclassifiedEdits(oldSchema, newSchema, entry.changes);
   return entry;
+}
+
+/**
+ * JSON text with object keys in sorted order, so two schemas that differ only in key order match.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function canonicalJson(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * @param {object} schema
+ * @returns {object} A copy where a missing properties or required matches an empty one.
+ */
+function withTopLevelDefaults(schema) {
+  const copy = JSON.parse(JSON.stringify(schema));
+  copy.properties = copy.properties || {};
+  copy.required = copy.required || [];
+  return copy;
+}
+
+/**
+ * The new schema with every edit the compatibility check classified put back to its old value.
+ * @param {object} oldSchema
+ * @param {object} newSchema
+ * @param {{ type: string, field: string|null, attribute?: string }[]} changes
+ * @returns {object}
+ */
+function revertClassifiedChanges(oldSchema, newSchema, changes) {
+  const reverted = withTopLevelDefaults(newSchema);
+  const old = withTopLevelDefaults(oldSchema);
+
+  changes.forEach(change => {
+    const { type, field, attribute } = change;
+    if (type === 'REMOVED_REQUIRED_FIELD' || type === 'ADDED_REQUIRED_FIELD') {
+      reverted.required = [...old.required];
+      if (type === 'ADDED_REQUIRED_FIELD' && !(field in old.properties)) {
+        delete reverted.properties[field];
+      }
+    } else if (type === 'REMOVED_PROPERTY') {
+      reverted.properties[field] = JSON.parse(JSON.stringify(old.properties[field]));
+    } else if (type === 'ADDED_OPTIONAL_FIELD') {
+      delete reverted.properties[field];
+    } else if (attribute && reverted.properties[field] && old.properties[field]) {
+      if (attribute in old.properties[field]) {
+        reverted.properties[field][attribute] = JSON.parse(JSON.stringify(old.properties[field][attribute]));
+      } else {
+        delete reverted.properties[field][attribute];
+      }
+    }
+  });
+  return reverted;
+}
+
+/**
+ * True when the schemas differ in more than the edits the compatibility check classified, such
+ * as a description, a nested property, or a constraint the check does not compare. Put the
+ * classified edits back in the new schema: whatever still differs from the old one is unclassified.
+ * Edits that only reorder keys count as unclassified when nothing else was classified.
+ * @param {object} oldSchema
+ * @param {object} newSchema
+ * @param {{ type: string, field: string|null, attribute?: string }[]} changes
+ * @returns {boolean}
+ */
+function hasUnclassifiedEdits(oldSchema, newSchema, changes) {
+  if (changes.length === 0) {
+    return true;
+  }
+  const reverted = revertClassifiedChanges(oldSchema, newSchema, changes);
+  return canonicalJson(reverted) !== canonicalJson(withTopLevelDefaults(oldSchema));
 }
 
 /**
@@ -493,6 +571,7 @@ module.exports = {
   describeFields,
   groupByEvent,
   hasBreakingChanges,
+  hasUnclassifiedEdits,
   renderChangelog,
   renderPendingRelease,
   renderRelease,

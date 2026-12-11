@@ -8,6 +8,7 @@ const {
   RELEASE_BODY_LIMIT,
   buildHistory,
   buildRelease,
+  hasUnclassifiedEdits,
   renderChangelog,
   renderPendingRelease,
   renderRelease,
@@ -345,6 +346,125 @@ test('a nested-property change is listed as an edit the compatibility check does
     expect(text).toContain(`- ${OTHER_EDITS}`);
     expect(text).not.toContain('Non-breaking:');
   });
+});
+
+/**
+ * What the changelog sees for one schema edit: the classified changes and whether anything is left over.
+ * @param {object} oldSchema
+ * @param {object} newSchema
+ * @returns {{ changes: object[], other: boolean }}
+ */
+function classify(oldSchema, newSchema) {
+  const analysis = analyzeSchemaChange(oldSchema, newSchema, ORDER_V1);
+  const changes = [...analysis.breakingChanges, ...analysis.nonBreakingChanges];
+  return { changes, other: hasUnclassifiedEdits(oldSchema, newSchema, changes) };
+}
+
+function copy(schema) {
+  return JSON.parse(JSON.stringify(schema));
+}
+
+test('a classified change plus a description edit lists both', () => {
+  withRepo(dir => {
+    const schema = orderSchema();
+    schema.properties.note = { type: 'string' };
+    schema.properties.orderId.description = 'The order identifier';
+    writeSchema(dir, ORDER_V1, schema);
+    commitAll(dir, 'add note and reword');
+
+    const text = render(dir, `${TAG_PREFIX}2.0.0`, 'HEAD', '2.1.0');
+    expect(text).toContain('- Non-breaking: Added optional field: note');
+    expect(text).toContain(`- ${OTHER_EDITS}`);
+  });
+});
+
+test('a breaking change plus a nested-property edit lists both', () => {
+  withRepo(dir => {
+    const withAddress = orderSchema();
+    withAddress.properties.address = { type: 'object', properties: { street: { type: 'string' } } };
+    writeSchema(dir, ORDER_V1, withAddress);
+    commitAll(dir, 'add address');
+    tag(dir, '2.1.0');
+
+    const next = copy(withAddress);
+    delete next.properties.legacyId;
+    next.properties.address.properties.postalCode = { type: 'string' };
+    writeSchema(dir, ORDER_V1, next);
+    commitAll(dir, 'remove legacy id, add nested postal code');
+
+    const text = render(dir, `${TAG_PREFIX}2.1.0`, 'HEAD', '3.0.0');
+    expect(text).toContain('- **Breaking:** Removed property: legacyId');
+    expect(text).toContain(`- ${OTHER_EDITS}`);
+  });
+});
+
+test('a description edit on the same property as a classified change is still reported', () => {
+  const oldSchema = orderSchema();
+  const newSchema = copy(oldSchema);
+  newSchema.properties.orderId.type = 'integer';
+  expect(classify(oldSchema, newSchema)).toMatchObject({ other: false });
+
+  newSchema.properties.orderId.description = 'The order identifier';
+  const result = classify(oldSchema, newSchema);
+  expect(result.changes.map(change => change.type)).toEqual(['TYPE_CHANGE']);
+  expect(result.other).toBe(true);
+});
+
+test('edits the check classifies leave nothing over, whatever their order in the file', () => {
+  const oldSchema = {
+    type: 'object',
+    properties: {
+      orderId: { type: 'string', format: 'uuid', minLength: 1, maxLength: 40, enum: ['a', 'b'] },
+      legacyId: { type: 'string' },
+      status: { type: 'string', enum: ['open', 'closed'] }
+    },
+    required: ['orderId', 'legacyId']
+  };
+  const newSchema = {
+    type: 'object',
+    properties: {
+      status: { type: 'string', enum: ['open', 'closed', 'void'] },
+      orderId: { type: 'integer', format: 'date', minLength: 1, enum: ['a'], pattern: '^x', minimum: 0 },
+      total: { type: 'number' },
+      note: { type: 'string' }
+    },
+    required: ['total', 'orderId']
+  };
+  const result = classify(oldSchema, newSchema);
+  expect(result.changes.map(change => change.type)).toEqual(expect.arrayContaining([
+    'REMOVED_REQUIRED_FIELD',
+    'ADDED_REQUIRED_FIELD',
+    'REMOVED_PROPERTY',
+    'TYPE_CHANGE',
+    'FORMAT_CHANGE',
+    'CONSTRAINT_ADDED',
+    'CONSTRAINT_REMOVED',
+    'ENUM_VALUE_REMOVED',
+    'ENUM_VALUE_ADDED',
+    'ADDED_OPTIONAL_FIELD'
+  ]));
+  expect(result.other).toBe(false);
+});
+
+test('a constraint change the check does not compare is reported as unclassified', () => {
+  const oldSchema = orderSchema();
+  oldSchema.properties.orderId.minLength = 5;
+  const newSchema = copy(oldSchema);
+  newSchema.properties.orderId.minLength = 10;
+  const result = classify(oldSchema, newSchema);
+  expect(result.changes).toEqual([]);
+  expect(result.other).toBe(true);
+
+  newSchema.properties.legacyId.maxLength = 30;
+  newSchema.properties.note = { type: 'string' };
+  expect(classify(oldSchema, newSchema)).toMatchObject({ other: true });
+});
+
+test('an edit that only reorders keys is reported as unclassified', () => {
+  const oldSchema = orderSchema();
+  const newSchema = { required: oldSchema.required, properties: oldSchema.properties, type: oldSchema.type };
+  expect(JSON.stringify(newSchema)).not.toBe(JSON.stringify(oldSchema));
+  expect(classify(oldSchema, newSchema)).toEqual({ changes: [], other: true });
 });
 
 test('an edit the check does classify does not also get the unclassified line', () => {

@@ -111,7 +111,7 @@ node tools/generate-changelog/changelog-generator.js --from <ref> --to <ref> --v
 
 The generator is not in `RELEASE_PATHS`, so changing it does not publish a version. The package does not contain the changelog. Its `PackageReleaseNotes` is a one-line link to the GitHub Release for that version, and a prerelease has no link.
 
-The check reads only top-level `properties` and `required`. A change it does not classify, such as a description or a nested property, appears as "Other edits that the compatibility check does not classify".
+The check reads only top-level `properties` and `required`. A change it does not classify, such as a description or a nested property, appears as "Other edits that the compatibility check does not classify", including when the same schema also has classified changes.
 
 ## CI
 
