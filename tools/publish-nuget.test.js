@@ -1,4 +1,8 @@
-const { ALREADY_PUBLISHED_EXIT, alreadyPublishedMessage, commitFromNuspec, nextLink, ownerFromGitHubFeed, pushIsConflict, versionIsListed } = require('./publish-nuget');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { ALREADY_PUBLISHED_EXIT, alreadyPublishedMessage, commitFromNuspec, commitFromPackage, nextLink, ownerFromGitHubFeed, pushIsConflict, versionIsListed } = require('./publish-nuget');
 
 test('a GitHub Packages feed URL yields its owner', () => {
   expect(ownerFromGitHubFeed('https://nuget.pkg.github.com/seesharpdev/index.json')).toBe('seesharpdev');
@@ -35,7 +39,36 @@ test('commitFromNuspec reads the repository commit', () => {
 });
 
 test('pushIsConflict matches a duplicate version and ignores an auth failure', () => {
-  expect(pushIsConflict({ stderr: Buffer.from('Response status code does not indicate success: 409 (Conflict).') })).toBe(true);
+  const conflict = 'error: Response status code does not indicate success: 409 (Conflict).';
+  expect(pushIsConflict({ stdout: Buffer.from(conflict) })).toBe(true);
+  expect(pushIsConflict({ stderr: Buffer.from(conflict) })).toBe(true);
   expect(pushIsConflict({ message: 'The specified version already exists.' })).toBe(true);
-  expect(pushIsConflict({ stderr: Buffer.from('Response status code does not indicate success: 401 (Unauthorized).') })).toBe(false);
+  expect(pushIsConflict({ stdout: Buffer.from('Response status code does not indicate success: 401 (Unauthorized).') })).toBe(false);
 });
+
+test('commitFromPackage reads the commit from a packed nupkg', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventcontracts-nupkg-'));
+  const commit = 'abc1234def';
+  try {
+    fs.writeFileSync(path.join(dir, 'Marker.cs'), 'public class Marker {}\n');
+    fs.writeFileSync(path.join(dir, 'Marker.csproj'), `
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>EventContracts</PackageId>
+    <Version>2.0.0</Version>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/seesharpdev/event-registry</RepositoryUrl>
+    <RepositoryCommit>${commit}</RepositoryCommit>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+</Project>
+`);
+    execFileSync('dotnet', ['pack', path.join(dir, 'Marker.csproj'), '--configuration', 'Release', '--output', dir], { stdio: 'pipe' });
+    const nupkgName = fs.readdirSync(dir).find(name => name.endsWith('.nupkg'));
+    expect(commitFromPackage(fs.readFileSync(path.join(dir, nupkgName)))).toBe(commit);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}, 120000);

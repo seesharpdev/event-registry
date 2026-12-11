@@ -13,8 +13,8 @@
 
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { resolvePackageId } = require('./generate-contracts/defaults');
 
 /**
@@ -232,14 +232,86 @@ function commitFromNuspec(xml) {
 }
 
 /**
+ * stdout and stderr from a failed command. dotnet nuget push writes conflicts to stdout.
+ * @param {{ stdout?: Buffer|string, stderr?: Buffer|string, message?: string }} error
+ * @returns {string}
+ */
+function commandText(error) {
+  const stdout = error && error.stdout ? error.stdout.toString() : '';
+  const stderr = error && error.stderr ? error.stderr.toString() : '';
+  return `${stdout}\n${stderr}\n${error && error.message ? error.message : ''}`;
+}
+
+/**
  * A push failed because the version is already on the feed.
- * @param {{ stderr?: Buffer|string, message?: string }} error
+ * @param {{ stdout?: Buffer|string, stderr?: Buffer|string, message?: string }} error
  * @returns {boolean}
  */
 function pushIsConflict(error) {
-  const stderr = error && error.stderr ? error.stderr.toString() : '';
-  const text = `${stderr}\n${error && error.message ? error.message : ''}`;
-  return /\b409\b|already exists/i.test(text);
+  return /\b409\b|already exists/i.test(commandText(error));
+}
+
+/**
+ * Text of one zip entry. A nupkg is a zip, and GNU tar cannot read it.
+ * @param {Buffer} buffer
+ * @param {string} suffix
+ * @returns {string|null}
+ */
+function readZipText(buffer, suffix) {
+  const signature = 0x06054b50;
+  let eocd = -1;
+  const start = Math.max(0, buffer.length - 22 - 65535);
+  for (let i = buffer.length - 22; i >= start; i--) {
+    if (buffer.readUInt32LE(i) === signature) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new Error('Package is not a zip archive');
+  }
+  const count = buffer.readUInt16LE(eocd + 10);
+  let offset = buffer.readUInt32LE(eocd + 16);
+  const target = suffix.toLowerCase();
+  for (let entry = 0; entry < count; entry++) {
+    if (buffer.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error('Bad zip central directory');
+    }
+    const method = buffer.readUInt16LE(offset + 10);
+    const compressedSize = buffer.readUInt32LE(offset + 20);
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
+    const name = buffer.toString('utf8', offset + 46, offset + 46 + nameLength);
+    if (name.toLowerCase().endsWith(target)) {
+      if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
+        throw new Error('Bad zip local header');
+      }
+      const localNameLength = buffer.readUInt16LE(localOffset + 26);
+      const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+      const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+      const data = buffer.subarray(dataStart, dataStart + compressedSize);
+      if (method === 0) {
+        return data.toString('utf8');
+      }
+      if (method === 8) {
+        return zlib.inflateRawSync(data).toString('utf8');
+      }
+      throw new Error(`Unsupported zip compression ${method}`);
+    }
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  return null;
+}
+
+/**
+ * @param {Buffer} nupkg
+ * @returns {string|null}
+ */
+function commitFromPackage(nupkg) {
+  const xml = readZipText(nupkg, '.nuspec');
+  return xml ? commitFromNuspec(xml) : null;
 }
 
 /**
@@ -357,19 +429,7 @@ async function publishedCommit(owner, packageId, version, token) {
     console.error(`Could not read the published package (${response.status}).`);
     return null;
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventcontracts-'));
-  try {
-    const nupkg = path.join(dir, 'package.nupkg');
-    fs.writeFileSync(nupkg, Buffer.from(await response.arrayBuffer()));
-    execFileSync('tar', ['-xf', nupkg, '-C', dir]);
-    const nuspecName = fs.readdirSync(dir).find(name => name.endsWith('.nuspec'));
-    if (!nuspecName) {
-      return null;
-    }
-    return commitFromNuspec(fs.readFileSync(path.join(dir, nuspecName), 'utf8'));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  return commitFromPackage(Buffer.from(await response.arrayBuffer()));
 }
 
 /**
@@ -543,21 +603,21 @@ async function main() {
       if (!options.failIfExists) {
         pushArgs.push('--skip-duplicate');
       }
-      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'inherit', 'pipe'] });
+      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'pipe', 'pipe'] });
     } else {
       console.log(`\n📤 Publishing to ${feedUrl}...`);
       const pushArgs = ['nuget', 'push', nupkgPath, '--api-key', apiKey, '--source', feedUrl];
       if (!options.failIfExists) {
         pushArgs.push('--skip-duplicate');
       }
-      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'inherit', 'pipe'] });
+      execFileSync('dotnet', pushArgs, { stdio: ['inherit', 'pipe', 'pipe'] });
     }
     console.log(`\n✅ Successfully published ${packageId} ${packageVersion}`);
     console.log(`   Feed: ${feedUrl}`);
   } catch (error) {
-    const stderr = error.stderr ? error.stderr.toString() : '';
-    if (stderr) {
-      console.error(stderr.trimEnd());
+    const output = commandText(error).trim();
+    if (output) {
+      console.error(output);
     }
     removeGitHubSource(sourceName);
     sourceName = null;
@@ -594,6 +654,7 @@ module.exports = {
   ALREADY_PUBLISHED_EXIT,
   alreadyPublishedMessage,
   commitFromNuspec,
+  commitFromPackage,
   ownerFromGitHubFeed,
   pushIsConflict,
   versionIsListed,
