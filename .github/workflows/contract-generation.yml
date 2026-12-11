@@ -63,5 +63,5 @@ jobs:
 
       - name: Test MassTransit sample
         run: |
-          node tools/generate-contracts/dotnet-generator.js --output ./generated
           dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release --nologo
+          dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release

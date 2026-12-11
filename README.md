@@ -27,7 +27,7 @@ npm run compatibility
 npm run generate
 ```
 
-Run these from the repository root. `npm install` installs the dependencies the scripts use. `npm run generate` writes C# records to `generated/EventContracts/` and builds that project.
+Run these from the repository root. `npm install` installs the dependencies the scripts use. `npm run generate` writes C# records to `generated/dotnet/EventContracts/` and builds that project.
 
 Compatibility against another commit:
 
@@ -82,13 +82,14 @@ That writes MassTransit `IConsumer<T>` classes under `generated/{service}/`. It 
 
 ## Sample
 
-`samples/masstransit/` is a `net10.0` library and xunit project. It references the generated records, deserializes `events/orders/OrderCreated/v1/examples/sample.json`, and publishes that message through MassTransit's in-memory test harness. No broker is required.
+`samples/masstransit/` is a `net10.0` library, console, and xunit project. It references `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness. The console does the same and prints which consumer received which version. No broker is required.
 
 Generate the contracts first. They are gitignored.
 
 ```bash
 npm run generate
 dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release
+dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
 ```
 
 ## Publishing

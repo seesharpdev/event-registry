@@ -9,11 +9,11 @@
     "compatibility": "node check-compatibility.js --all",
     "compatibility-changed": "node check-compatibility.js --changed-only",
     "compatibility-versions": "node check-compatibility.js --verify-versions",
-    "generate": "node generate-contracts/dotnet-generator.js --output ../generated",
+    "generate": "node generate-contracts/dotnet-generator.js --output ../generated/dotnet",
     "generate-consumers": "node generate-consumers/consumer-generator.js --output ../generated",
     "generate-consumers-all": "node generate-consumers/consumer-generator.js --output ../generated --all-services",
-    "publish-nuget": "node publish-nuget.js --output ../generated",
-    "publish-nuget-dry-run": "node publish-nuget.js --output ../generated --dry-run",
+    "publish-nuget": "node publish-nuget.js --output ../generated/dotnet",
+    "publish-nuget-dry-run": "node publish-nuget.js --output ../generated/dotnet --dry-run",
     "test": "jest"
   },
   "dependencies": {

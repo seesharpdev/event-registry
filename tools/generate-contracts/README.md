@@ -43,7 +43,7 @@ From `tools/`:
 npm run generate
 ```
 
-That script passes `--output ../generated`.
+That script passes `--output ../generated/dotnet`.
 
 There is no `--domain` flag. Omit `--event` to generate every production schema. `events/test/InvalidTestEvent` is skipped.
 

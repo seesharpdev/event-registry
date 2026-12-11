@@ -379,14 +379,30 @@ public class OrderCreatedConsumerTests
 
 ### Integration testing with the in-memory harness
 
-[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample that references the generated records. It uses MassTransit's in-memory test harness, so `dotnet test` does not need a broker. Generate the contracts first:
+[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample that references `generated/dotnet/EventContracts`. It uses MassTransit's in-memory transport, so neither `dotnet test` nor the console needs a broker. Generate the contracts first:
 
 ```bash
 npm run generate
 dotnet test samples/masstransit/EventRegistry.Sample.slnx -c Release
+dotnet run --project samples/masstransit/EventRegistry.Sample.Console -c Release
 ```
 
-`EventRegistry.Sample.Consumers.OrderCreatedConsumer` consumes `EventContracts.Orders.V1.OrderCreated` only. The tests deserialize `events/orders/OrderCreated/v1/examples/sample.json`, publish that record, and assert the consumer saw its order id. A second test publishes `EventContracts.Orders.V2.OrderCreated` and asserts the v1 consumer does not receive it.
+`OrderCreatedConsumer` implements `IConsumer<V1.OrderCreated>` only. `OrderCreatedMultiVersionConsumer` implements both `IConsumer<V1.OrderCreated>` and `IConsumer<V2.OrderCreated>`. The console publishes one message of each version and prints which consumer received which one.
+
+A harness test registers the consumer, publishes a record, and asserts it was consumed:
+
+```csharp
+await using var provider = new ServiceCollection()
+    .AddSingleton(new ObservedOrders())
+    .AddMassTransitTestHarness(x => x.AddConsumer<OrderCreatedConsumer>())
+    .BuildServiceProvider(true);
+
+var harness = provider.GetRequiredService<ITestHarness>();
+await harness.Start();
+await harness.Bus.Publish(message);
+
+Assert.True(await harness.Consumed.Any<V1.OrderCreated>());
+```
 
 ## Troubleshooting
 

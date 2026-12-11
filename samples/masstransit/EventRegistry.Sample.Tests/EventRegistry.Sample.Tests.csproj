@@ -25,13 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\EventRegistry.Sample\EventRegistry.Sample.csproj" />
-    <ProjectReference Include="..\..\..\generated\EventContracts\EventContracts.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\..\..\events\orders\OrderCreated\v1\examples\sample.json"
-          Link="order-created-v1.json"
-          CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\..\generated\dotnet\EventContracts\EventContracts.csproj" />
   </ItemGroup>
 
 </Project>
