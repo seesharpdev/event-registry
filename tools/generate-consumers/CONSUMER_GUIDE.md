@@ -146,7 +146,7 @@ A service listed only on v2, such as `notification-service` for `OrderCreated`, 
 
 ## Regeneration
 
-Generated consumer classes and service projects carry the marker `event-registry:generated-consumer`. A later run deletes marked consumer classes that are no longer produced. `--all-services` deletes a service folder only when its `.Consumers.csproj` carries that marker. Hand-written files under `Consumers/`, and hand-written projects without the marker, stay in place.
+Generated consumer classes and service projects carry the marker `event-registry:generated-consumer`. A later run deletes marked consumer classes that are no longer produced. `--all-services` deletes a generated service folder when that service no longer has an active or deprecated version, and only when its `.Consumers.csproj` carries the marker. Hand-written files in a folder that is still generated stay in place. Hand-written projects without the marker stay in place.
 
 ## Integration Steps
 

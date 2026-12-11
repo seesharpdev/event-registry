@@ -3,6 +3,7 @@
 [![Schema Validation](https://github.com/seesharpdev/event-registry/actions/workflows/schema-validation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/schema-validation.yml)
 [![Compatibility Check](https://github.com/seesharpdev/event-registry/actions/workflows/compatibility-check.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/compatibility-check.yml)
 [![Generate Contracts](https://github.com/seesharpdev/event-registry/actions/workflows/contract-generation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/contract-generation.yml)
+[![Generate Consumers](https://github.com/seesharpdev/event-registry/actions/workflows/consumer-generation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/consumer-generation.yml)
 [![Content check](https://github.com/seesharpdev/event-registry/actions/workflows/content-check.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/content-check.yml)
 
 Schema-first event contracts for message-driven .NET systems. JSON Schemas live in Git, CI checks that they stay valid and compatible, and a generator turns them into C# records for MassTransit.
@@ -106,6 +107,7 @@ events/{domain}/{EventName}/vN/schema.json
   validate schemas, names, and examples
   check compatibility
   generate C# records
+  generate consumer projects and build them
   test the MassTransit sample
         |
         v
@@ -123,7 +125,7 @@ event-registry/
 ├── conventions/            # naming, versioning, schema rules, governance
 ├── tools/                  # Node validation, compatibility, generators
 ├── samples/masstransit/    # .NET 10 MassTransit sample and tests
-├── .github/workflows/      # the four workflows badged above
+├── .github/workflows/      # the workflows badged above
 └── docs/                   # design notes
 ```
 

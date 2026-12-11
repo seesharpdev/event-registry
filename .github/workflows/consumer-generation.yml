@@ -1,0 +1,72 @@
+# Consumer Generation Pipeline
+
+name: Generate Consumers
+
+on:
+  pull_request:
+    paths:
+      - 'events/**/*.json'
+      - 'tools/generate-contracts/**'
+      - 'tools/generate-consumers/**'
+      - '.github/workflows/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'events/**/*.json'
+      - 'tools/generate-contracts/**'
+      - 'tools/generate-consumers/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+jobs:
+  generate-consumers:
+    name: Generate Consumer Projects
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install dependencies
+        run: |
+          cd tools
+          npm install
+
+      - name: Generate .NET contracts from schemas
+        run: |
+          node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
+
+      - name: Generate consumer projects
+        run: |
+          node tools/generate-consumers/consumer-generator.js --output ./generated --all-services
+
+      - name: Build generated consumers
+        run: |
+          mapfile -t projects < <(find generated -mindepth 2 -maxdepth 2 -name '*.Consumers.csproj' | sort)
+          if [ "${#projects[@]}" -eq 0 ]; then
+            echo "No consumer projects were generated."
+            exit 1
+          fi
+          for project in "${projects[@]}"; do
+            echo "Building ${project}"
+            dotnet build "$project" -c Release --nologo
+          done
+
+      - name: Upload generated consumers
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-consumers
+          path: |
+            generated/*/
+            !generated/dotnet/

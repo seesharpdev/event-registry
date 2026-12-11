@@ -135,6 +135,16 @@ Each event has a single **producer service** (defined in metadata.json):
 - `sunset` — Support ending soon, migration required
 - `retired` — No longer emitted, kept for historical reference
 
+### Lifecycle checks in CI
+
+Schema validation reads `deprecatedAt` and `sunsetDate` when they are present. Both must be real dates in `YYYY-MM-DD` form. `sunsetDate` must be at least six months after `deprecatedAt`. `active` events omit these dates.
+
+- A `deprecated` event that still lists consumers produces a warning. Consumers stay listed during the migration window.
+- A `sunset` or `retired` event that still lists consumers fails validation. The consumer generator does not scaffold those versions.
+- A `sunsetDate` that is already past fails validation until `status` is `retired` and `consumers` is empty.
+
+`correlationId` is recommended on the event schema. Validation warns when it is missing and still passes.
+
 ## Review Requirements
 
 ### Automated Checks (CI Must Pass)
@@ -144,6 +154,7 @@ Each event has a single **producer service** (defined in metadata.json):
 - ✅ Example validates against schema
 - ✅ Backward compatibility (for updates to same version)
 - ✅ No duplicate event names within domain
+- ✅ Sunset and retired events do not list consumers, and a past sunset date is retired
 
 ### Human Review (Domain Owner)
 - ✅ Event name accurately describes the business event

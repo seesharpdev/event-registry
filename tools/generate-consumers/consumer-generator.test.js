@@ -8,6 +8,7 @@ const {
   GENERATED_FILE_MARKER,
   findAllEvents,
   generateConsumer,
+  generateConsumers,
   generateForService,
   groupEventsByConsumer,
   groupEventsByName,
@@ -119,6 +120,11 @@ test('regeneration drops a consumer whose version is now retired', () => {
     fs.writeFileSync(helperPath, 'hand-written helper');
     generateForService('billing-service', [fakeEvent('v1', 'retired')], options, templates);
     expect(fs.existsSync(consumerPath)).toBe(false);
+    expect(fs.existsSync(path.join(
+      outputDir,
+      'billing-service',
+      'BillingService.Consumers.csproj'
+    ))).toBe(false);
     expect(fs.readFileSync(helperPath, 'utf8')).toBe('hand-written helper');
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
@@ -209,6 +215,32 @@ test('a service name that leaves the output directory is rejected', () => {
       initializeTemplates()
     )).toThrow(/strictly inside/);
     expect(fs.existsSync(escaped)).toBe(false);
+  } finally {
+    fs.rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test('all-services removes a project when every version is retired', () => {
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
+  const templates = initializeTemplates();
+  const options = { output: outputDir, allServices: true };
+  const serviceDir = path.join(outputDir, 'billing-service');
+  const active = {
+    ...fakeEvent('v1', 'active'),
+    metadata: { status: 'active', consumers: ['billing-service'] }
+  };
+  const retired = {
+    ...fakeEvent('v1', 'retired'),
+    metadata: { status: 'retired', consumers: ['billing-service'] }
+  };
+
+  try {
+    generateConsumers(options, [active], templates);
+    expect(fs.existsSync(path.join(serviceDir, 'BillingService.Consumers.csproj'))).toBe(true);
+    fs.writeFileSync(path.join(serviceDir, 'Consumers', 'Helper.cs'), 'hand-written helper');
+
+    generateConsumers(options, [retired], templates);
+    expect(fs.existsSync(serviceDir)).toBe(false);
   } finally {
     fs.rmSync(outputDir, { recursive: true, force: true });
   }

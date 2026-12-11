@@ -484,19 +484,65 @@ function generateReadme(serviceName, events, templates) {
 }
 
 /**
- * Generate consumers for a service
+ * Delete a generated csproj left behind when a service has nothing left to consume.
+ * Hand-written files in the service folder stay.
+ * @param {string} serviceDir
+ */
+function removeGeneratedProjectFile(serviceDir) {
+  if (!fs.existsSync(serviceDir)) {
+    return;
+  }
+  for (const name of fs.readdirSync(serviceDir)) {
+    if (!name.endsWith('.Consumers.csproj')) {
+      continue;
+    }
+    const filePath = path.join(serviceDir, name);
+    const text = fs.readFileSync(filePath, 'utf8');
+    if (text.includes(GENERATED_FILE_MARKER)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+}
+
+/**
+ * True when the service still consumes an active or deprecated version.
+ * @param {Array} events
+ * @returns {boolean}
+ */
+function hasDeliverableEvents(events) {
+  return groupEventsByName(events).length > 0;
+}
+
+/**
+ * Generate consumers for a service.
+ * A service whose versions are all retired or sunset keeps hand-written files,
+ * and loses its generated project file.
  */
 function generateForService(serviceName, events, options, templates) {
   const serviceDir = path.join(options.output, serviceName);
   assertServiceInsideOutput(options.output, serviceDir);
 
   const groups = groupEventsByName(events);
+  const namespace = toNamespace(serviceName, options.namespace);
+  const consumersDir = path.join(serviceDir, 'Consumers');
+
+  if (!hasDeliverableEvents(events)) {
+    if (fs.existsSync(consumersDir)) {
+      clearGeneratedConsumers(consumersDir);
+    }
+    removeGeneratedProjectFile(serviceDir);
+    console.log(`\n📦 Skipping ${serviceName}: no active or deprecated versions`);
+    return {
+      service: serviceName,
+      namespace,
+      consumers: [],
+      errors: []
+    };
+  }
+
   const versionCount = groups.reduce((count, group) => count + group.versions.length, 0);
   console.log(`\n📦 Generating consumers for: ${serviceName}`);
   console.log(`   Events to consume: ${versionCount}`);
-
-  const namespace = toNamespace(serviceName, options.namespace);
-  const consumersDir = path.join(serviceDir, 'Consumers');
 
   if (!fs.existsSync(consumersDir)) {
     fs.mkdirSync(consumersDir, { recursive: true });
@@ -551,6 +597,56 @@ function generateForService(serviceName, events, options, templates) {
 }
 
 /**
+ * Generate consumers for one service or for every service that still has a deliverable version.
+ * `--all-services` deletes a generated project whose versions are all retired or sunset.
+ * @param {object} options
+ * @param {Array} events
+ * @param {object} templates
+ * @returns {Array<object>}
+ */
+function generateConsumers(options, events, templates) {
+  const consumerMap = groupEventsByConsumer(events);
+  const allResults = [];
+
+  if (options.allServices) {
+    const activeServices = new Set();
+    for (const [service, serviceEvents] of consumerMap.entries()) {
+      if (!hasDeliverableEvents(serviceEvents)) {
+        console.log(`\n📦 Skipping ${service}: no active or deprecated versions`);
+        continue;
+      }
+      activeServices.add(service);
+      allResults.push(generateForService(service, serviceEvents, options, templates));
+    }
+    removeStaleConsumerProjects(options.output, activeServices);
+    return allResults;
+  }
+
+  const service = options.service;
+  if (!consumerMap.has(service)) {
+    if (removeConsumerProject(options.output, service)) {
+      console.error(`   Removed stale project for ${service}`);
+    }
+    console.error(`\n❌ Error: No events found for consumer "${service}"`);
+    console.error(`   Available consumers: ${Array.from(consumerMap.keys()).join(', ')}`);
+    process.exit(1);
+  }
+
+  const serviceEvents = consumerMap.get(service);
+  if (!hasDeliverableEvents(serviceEvents)) {
+    if (removeConsumerProject(options.output, service)) {
+      console.error(`   Removed stale project for ${service}`);
+    }
+    console.error(`\n❌ Error: No deliverable events for consumer "${service}"`);
+    console.error('   Retired and sunset versions are skipped.');
+    process.exit(1);
+  }
+
+  allResults.push(generateForService(service, serviceEvents, options, templates));
+  return allResults;
+}
+
+/**
  * Main execution
  */
 function main() {
@@ -578,31 +674,11 @@ function main() {
   // Initialize templates
   const templates = initializeTemplates();
 
-  // Generate
-  const allResults = [];
-
   if (options.allServices) {
     console.log('\n🚀 Generating consumers for all services...');
-    for (const [service, events] of consumerMap.entries()) {
-      const results = generateForService(service, events, options, templates);
-      allResults.push(results);
-    }
-    removeStaleConsumerProjects(options.output, new Set(consumerMap.keys()));
-  } else {
-    const service = options.service;
-    if (!consumerMap.has(service)) {
-      if (removeConsumerProject(options.output, service)) {
-        console.error(`   Removed stale project for ${service}`);
-      }
-      console.error(`\n❌ Error: No events found for consumer "${service}"`);
-      console.error(`   Available consumers: ${Array.from(consumerMap.keys()).join(', ')}`);
-      process.exit(1);
-    }
-
-    const events = consumerMap.get(service);
-    const results = generateForService(service, events, options, templates);
-    allResults.push(results);
   }
+
+  const allResults = generateConsumers(options, allEvents, templates);
 
   // Summary
   console.log('\n============================================================');
@@ -652,6 +728,8 @@ module.exports = {
   groupEventsByConsumer,
   groupEventsByName,
   initializeTemplates,
+  generateConsumers,
+  hasDeliverableEvents,
   removeConsumerProject,
   removeStaleConsumerProjects
 };
