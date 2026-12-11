@@ -7,18 +7,18 @@ This guide explains how to publish the generated `EventContracts` contracts pack
 ### 1. Generate Contracts
 
 ```bash
-node tools/generate-contracts/dotnet-generator.js --output ./generated
+node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
 ```
 
 ### 2. Publish Package
 
 ```bash
 # Dry run (test packaging)
-node tools/publish-nuget.js --output ./generated --version 2.0.0 --dry-run
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.0 --dry-run
 
 # Publish to nuget.org
 node tools/publish-nuget.js \
-  --output ./generated \
+  --output ./generated/dotnet \
   --version 2.0.0 \
   --api-key <your-api-key>
 ```
@@ -35,13 +35,13 @@ node tools/publish-nuget.js \
 **Publish:**
 ```bash
 node tools/publish-nuget.js \
-  --output ./generated \
+  --output ./generated/dotnet \
   --version 2.0.0 \
   --api-key <nuget-api-key>
 
 # Or set environment variable
 export NUGET_API_KEY=<your-key>
-node tools/publish-nuget.js --output ./generated --version 2.0.0
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.0
 ```
 
 ### Azure Artifacts (Private)
@@ -54,7 +54,7 @@ node tools/publish-nuget.js --output ./generated --version 2.0.0
 **Publish:**
 ```bash
 node tools/publish-nuget.js \
-  --output ./generated \
+  --output ./generated/dotnet \
   --version 2.0.0 \
   --feed https://pkgs.dev.azure.com/myorg/myproject/_packaging/myfeed/nuget/v3/index.json \
   --api-key <pat>
@@ -69,7 +69,7 @@ node tools/publish-nuget.js \
 **Publish:**
 ```bash
 node tools/publish-nuget.js \
-  --output ./generated \
+  --output ./generated/dotnet \
   --version 2.0.0 \
   --feed https://nuget.pkg.github.com/myorg/index.json \
   --api-key <github-token>
@@ -97,16 +97,16 @@ The generator's package version is `2.0.0` (`DEFAULT_PACKAGE_VERSION` in `defaul
 
 ```bash
 # Current package
-node tools/publish-nuget.js --output ./generated --version 2.0.0 --api-key $KEY
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.0 --api-key $KEY
 
 # Add new event (OrderShipped)
-node tools/publish-nuget.js --output ./generated --version 2.1.0 --api-key $KEY
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.1.0 --api-key $KEY
 
 # Fix documentation
-node tools/publish-nuget.js --output ./generated --version 2.1.1 --api-key $KEY
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.1.1 --api-key $KEY
 
 # Breaking change
-node tools/publish-nuget.js --output ./generated --version 3.0.0 --api-key $KEY
+node tools/publish-nuget.js --output ./generated/dotnet --version 3.0.0 --api-key $KEY
 ```
 
 ## CI
@@ -155,7 +155,7 @@ var order = new OrderCreated(
 
 NuGet.org doesn't allow republishing the same version. Increment the version:
 ```bash
-node tools/publish-nuget.js --output ./generated --version 2.0.1 --api-key $KEY
+node tools/publish-nuget.js --output ./generated/dotnet --version 2.0.1 --api-key $KEY
 ```
 
 ### Authentication Failed
