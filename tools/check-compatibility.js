@@ -84,7 +84,13 @@ function getChangedSchemas(baseBranch) {
 }
 
 /**
- * Analyze a single schema change for breaking changes
+ * Analyze a single schema change for breaking changes.
+ *
+ * Each change has a type, the top-level property it concerns (field), and a description.
+ * A change to one attribute of a property (type, format, pattern, minLength, minimum,
+ * maxLength, maximum, enum) also names it in attribute. Required-list changes, and a property
+ * added or removed as a whole, have no attribute. The changelog uses that to tell which edits
+ * the check classified and which it did not.
  */
 function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
   const breakingChanges = [];
@@ -107,12 +113,16 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
     });
 
     // Check for fields that became required
+    const previousProperties = new Set(Object.keys(oldSchema.properties || {}));
     newRequired.forEach(field => {
       if (!oldRequired.has(field)) {
+        const description = previousProperties.has(field)
+          ? `Made field required: ${field} (previously optional)`
+          : `Added required field: ${field}`;
         breakingChanges.push({
           type: 'ADDED_REQUIRED_FIELD',
           field: field,
-          description: `Made field required: ${field} (previously optional)`
+          description
         });
       }
     });
@@ -141,6 +151,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'TYPE_CHANGE',
             field: prop,
+            attribute: 'type',
             description: `Changed type of ${prop}: ${oldType} → ${newType}`
           });
         }
@@ -153,6 +164,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'FORMAT_CHANGE',
             field: prop,
+            attribute: 'format',
             description: `Changed format of ${prop}: ${oldFormat} → ${newFormat}`
           });
         }
@@ -165,6 +177,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'CONSTRAINT_ADDED',
             field: prop,
+            attribute: 'pattern',
             description: `Added pattern constraint to ${prop}: ${newProp.pattern}`
           });
         }
@@ -173,6 +186,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'CONSTRAINT_ADDED',
             field: prop,
+            attribute: 'minLength',
             description: `Added minLength constraint to ${prop}: ${newProp.minLength}`
           });
         }
@@ -181,6 +195,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'CONSTRAINT_ADDED',
             field: prop,
+            attribute: 'minimum',
             description: `Added minimum constraint to ${prop}: ${newProp.minimum}`
           });
         }
@@ -189,6 +204,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'CONSTRAINT_REMOVED',
             field: prop,
+            attribute: 'maxLength',
             description: `Removed maxLength constraint from ${prop}`
           });
         }
@@ -197,6 +213,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           breakingChanges.push({
             type: 'CONSTRAINT_REMOVED',
             field: prop,
+            attribute: 'maximum',
             description: `Removed maximum constraint from ${prop}`
           });
         }
@@ -208,6 +225,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
             breakingChanges.push({
               type: 'ENUM_VALUE_REMOVED',
               field: prop,
+              attribute: 'enum',
               description: `Removed enum values from ${prop}: ${removedValues.join(', ')}`
             });
           }
@@ -242,6 +260,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
             nonBreakingChanges.push({
               type: 'ENUM_VALUE_ADDED',
               field: prop,
+              attribute: 'enum',
               description: `Added enum values to ${prop}: ${addedValues.join(', ')}`
             });
           }
@@ -261,6 +280,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           nonBreakingChanges.push({
             type: 'CONSTRAINT_RELAXED',
             field: prop,
+            attribute: 'minLength',
             description: `Relaxed minLength on ${prop}: ${oldProp.minLength} → ${newProp.minLength}`
           });
         }
@@ -271,6 +291,7 @@ function analyzeSchemaChange(oldSchema, newSchema, schemaPath) {
           nonBreakingChanges.push({
             type: 'CONSTRAINT_RELAXED',
             field: prop,
+            attribute: 'maxLength',
             description: `Relaxed maxLength on ${prop}: ${oldProp.maxLength} → ${newProp.maxLength}`
           });
         }

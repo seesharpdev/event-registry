@@ -7,6 +7,7 @@ on:
     paths:
       - 'events/**/*.json'
       - 'tools/generate-contracts/**'
+      - 'tools/generate-changelog/**'
       - 'tools/validate-schema-helpers.js'
       - 'tools/publish-nuget.js'
       - 'samples/masstransit/**'
@@ -18,6 +19,7 @@ on:
     paths:
       - 'events/**/*.json'
       - 'tools/generate-contracts/**'
+      - 'tools/generate-changelog/**'
       - 'tools/validate-schema-helpers.js'
       - 'tools/publish-nuget.js'
       - 'samples/masstransit/**'
@@ -66,6 +68,19 @@ jobs:
           else
             node tools/generate-contracts/resolve-package-version.js --github-output "$GITHUB_OUTPUT"
           fi
+
+      # Shows the release notes this change would publish. Also runs the changelog generator on every
+      # pull request, so a problem shows up here and not in the publish job.
+      - name: Preview release notes and changelog
+        env:
+          BUMP: ${{ steps.version.outputs.bump }}
+        run: |
+          {
+            echo "### Release notes preview (bump: ${BUMP})"
+            echo
+            node tools/generate-changelog/changelog-generator.js --release
+          } >> "$GITHUB_STEP_SUMMARY"
+          node tools/generate-changelog/changelog-generator.js --history --out "$RUNNER_TEMP/CHANGELOG.md"
 
       - name: Generate .NET contracts from schemas
         run: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet --version "${{ steps.version.outputs.version }}"
@@ -125,6 +140,15 @@ jobs:
         id: version
         run: node tools/generate-contracts/resolve-package-version.js --github-output "$GITHUB_OUTPUT"
 
+      # Written before the publish so a failure here cannot leave a published package without a tag.
+      # release-notes.md is the release body. CHANGELOG.md is attached to the release as an asset.
+      # Neither is committed.
+      - name: Write release notes and changelog
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          node tools/generate-changelog/changelog-generator.js --release --out release-notes.md
+          node tools/generate-changelog/changelog-generator.js --history --out CHANGELOG.md
+
       - name: Generate contracts at the release version
         if: steps.version.outputs.publish == 'true'
         run: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet --version "${{ steps.version.outputs.version }}"
@@ -170,8 +194,8 @@ jobs:
             echo "gh release create ${tag} --target ${sha:-<SHA>} --title \"${{ steps.version.outputs.package-id }} ${{ steps.version.outputs.version }}\""
             exit 1
           fi
-          node tools/generate-contracts/resolve-package-version.js --notes > release-notes.md
           gh release create "$tag" \
             --title "${{ steps.version.outputs.package-id }} ${{ steps.version.outputs.version }}" \
             --notes-file release-notes.md \
-            --target "$sha"
+            --target "$sha" \
+            CHANGELOG.md

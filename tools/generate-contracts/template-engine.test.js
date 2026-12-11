@@ -52,3 +52,15 @@ test('an explicit repository URL wins over the environment', () => {
   expect(csproj({ repositoryUrl: 'https://git.example.com/x/y' }))
     .toContain('<RepositoryUrl>https://git.example.com/x/y</RepositoryUrl>');
 });
+
+test('a release version links to its GitHub release in PackageReleaseNotes', () => {
+  process.env.GITHUB_SERVER_URL = 'https://github.com';
+  process.env.GITHUB_REPOSITORY = 'example-org/event-registry';
+  expect(csproj({ version: '2.1.0' })).toContain(
+    '<PackageReleaseNotes>https://github.com/example-org/event-registry/releases/tag/eventcontracts/v2.1.0</PackageReleaseNotes>'
+  );
+});
+
+test('a prerelease version has no PackageReleaseNotes link', () => {
+  expect(csproj({ version: '2.1.0-pr.7' })).not.toContain('PackageReleaseNotes');
+});

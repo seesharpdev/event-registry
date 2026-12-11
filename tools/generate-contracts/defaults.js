@@ -9,6 +9,9 @@ const { readBaselineVersion } = require('./baseline-version');
 
 const DEFAULT_NAMESPACE = 'EventContracts';
 const DEFAULT_PACKAGE_VERSION = readBaselineVersion();
+// Release tags are RELEASE_TAG_PREFIX plus the package version. resolve-package-version.js reads
+// them, and the package release notes link points at the GitHub release for the same tag.
+const RELEASE_TAG_PREFIX = 'eventcontracts/v';
 const DEFAULT_AUTHORS = 'Carlos Souto';
 const DEFAULT_COMPANY = 'Carlos Souto';
 
@@ -50,6 +53,7 @@ module.exports = {
   DEFAULT_AUTHORS,
   DEFAULT_COMPANY,
   DEFAULT_REPOSITORY_URL,
+  RELEASE_TAG_PREFIX,
   resolvePackageId,
   resolveRepositoryUrl
 };

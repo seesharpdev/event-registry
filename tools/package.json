@@ -13,6 +13,7 @@
     "compatibility": "node check-compatibility.js --all",
     "compatibility-changed": "node check-compatibility.js --changed-only",
     "compatibility-versions": "node check-compatibility.js --verify-versions",
+    "changelog": "node generate-changelog/changelog-generator.js --history --out ../CHANGELOG.md",
     "generate": "node generate-contracts/dotnet-generator.js --output ../generated/dotnet",
     "generate-consumers": "node generate-consumers/consumer-generator.js --output ../generated",
     "generate-consumers-all": "node generate-consumers/consumer-generator.js --output ../generated --all-services",

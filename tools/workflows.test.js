@@ -54,3 +54,34 @@ test('the workflows that run the generators also run for the shared schema helpe
     expect((text.match(/'tools\/validate-schema-helpers\.js'/g) || []).length).toBe(2);
   }
 });
+
+test('the publish job writes the release notes and CHANGELOG.md before it publishes, and attaches the changelog', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  const publishJob = text.slice(text.indexOf('publish-contracts:'));
+  const notes = publishJob.indexOf('changelog-generator.js --release --out release-notes.md');
+  const history = publishJob.indexOf('changelog-generator.js --history --out CHANGELOG.md');
+  const publish = publishJob.indexOf('node tools/publish-nuget.js');
+  expect(notes).toBeGreaterThan(-1);
+  expect(history).toBeGreaterThan(-1);
+  expect(Math.max(notes, history)).toBeLessThan(publish);
+  expect(publishJob).toContain('--notes-file release-notes.md');
+  expect(publishJob).toMatch(/gh release create[\s\S]*CHANGELOG\.md/);
+});
+
+test('the workflows that run the changelog generator also run for its files', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  expect((text.match(/'tools\/generate-changelog\/\*\*'/g) || []).length).toBe(2);
+});
+
+test('the notes and changelog step runs only when the version is published', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  const publishJob = text.slice(text.indexOf('publish-contracts:'));
+  const start = publishJob.indexOf('- name: Write release notes and changelog');
+  expect(start).toBeGreaterThan(-1);
+  const rest = publishJob.slice(start + 1);
+  const next = rest.search(/\n {6}- name:/);
+  const step = rest.slice(0, next);
+  expect(step).toContain("if: steps.version.outputs.publish == 'true'");
+  expect(step).toContain('changelog-generator.js --release --out release-notes.md');
+  expect(step).toContain('changelog-generator.js --history --out CHANGELOG.md');
+});
