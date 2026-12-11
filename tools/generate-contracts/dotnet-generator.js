@@ -15,7 +15,8 @@ const path = require('path');
 const { loadJsonFile, findAllSchemas, parseEventPath, eventsDirectory } = require('../validate-schema-helpers');
 const { parseSchema, validateSchema } = require('./schema-parser');
 const { initializeTemplates, generateRecord, generateCsproj } = require('./template-engine');
-const { DEFAULT_PACKAGE_VERSION, resolvePackageId } = require('./defaults');
+const { resolvePackageId } = require('./defaults');
+const { releasedPackageVersion } = require('./resolve-package-version');
 const { toCSharpDomainName, toCSharpVersionSegment } = require('./type-mapper');
 
 /**
@@ -315,7 +316,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   console.log('  --event <path>       Generate contract for single event schema');
   console.log('  --all                Generate contracts for all events (default)');
   console.log('  --namespace <ns>     Base namespace and package id (default: EventContracts)');
-  console.log(`  --version <ver>      NuGet package version (default: ${DEFAULT_PACKAGE_VERSION})`);
+  console.log('  --version <ver>      NuGet package version (default: latest eventcontracts/v* tag, or version.props)');
   console.log('  --authors <authors>  Package authors (default: Carlos Souto)');
   console.log('  --company <company>  Company name (default: Carlos Souto)');
   console.log('');
@@ -345,6 +346,8 @@ if (namespaceIndex !== -1 && args[namespaceIndex + 1]) {
 const versionIndex = args.indexOf('--version');
 if (versionIndex !== -1 && args[versionIndex + 1]) {
   options.version = args[versionIndex + 1];
+} else {
+  options.version = releasedPackageVersion();
 }
 
 const authorsIndex = args.indexOf('--authors');

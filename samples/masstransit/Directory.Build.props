@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="../../tools/generate-contracts/version.props" />
+  <PropertyGroup>
+    <UseLocalContracts>true</UseLocalContracts>
+  </PropertyGroup>
+</Project>

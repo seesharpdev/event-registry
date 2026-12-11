@@ -11,7 +11,7 @@
  *   node tools/publish-nuget.js --output ./generated/dotnet --version 1.2.0 --feed https://pkgs.dev.azure.com/...
  */
 
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { resolvePackageId } = require('./generate-contracts/defaults');
@@ -29,7 +29,9 @@ function parseArgs() {
     namespace: null,
     packageId: null,
     skipBuild: false,
-    dryRun: false
+    dryRun: false,
+    username: null,
+    failIfExists: false
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -58,6 +60,12 @@ function parseArgs() {
         break;
       case '--dry-run':
         options.dryRun = true;
+        break;
+      case '--username':
+        options.username = args[++i];
+        break;
+      case '--fail-if-exists':
+        options.failIfExists = true;
         break;
       case '--help':
         showHelp();
@@ -103,6 +111,8 @@ Options:
   --package-id <id>    Package id and project folder name (default: EventContracts)
   --skip-build         Skip building the project before packing
   --dry-run            Pack but don't publish
+  --username <name>    Feed username. Required for GitHub Packages; defaults to the feed owner
+  --fail-if-exists     Refuse to publish when that version is already on GitHub Packages
   --help               Show this help
 
 Environment Variables:
@@ -119,11 +129,13 @@ Examples:
     --feed https://pkgs.dev.azure.com/myorg/myproject/_packaging/myfeed/nuget/v3/index.json \\
     --api-key <pat>
 
-  # Publish to GitHub Packages
+  # Publish to GitHub Packages. CI does this on main; a version that already exists fails.
   node tools/publish-nuget.js \\
     --output ./generated/dotnet \\
     --version 1.2.0 \\
     --feed https://nuget.pkg.github.com/myorg/index.json \\
+    --username myorg \\
+    --fail-if-exists \\
     --api-key <github-token>
 
   # Dry run (pack only, don't publish)
@@ -153,9 +165,133 @@ function exec(command, options = {}) {
 }
 
 /**
+ * @param {string} version
+ */
+function assertPackageVersion(version) {
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
+    console.error(`❌ Error: Invalid package version "${version}"`);
+    process.exit(1);
+  }
+}
+
+/**
+ * @param {string} feedUrl
+ * @returns {string|null}
+ */
+function ownerFromGitHubFeed(feedUrl) {
+  const match = /^https:\/\/nuget\.pkg\.github\.com\/([^/]+)\/index\.json\/?$/.exec(feedUrl);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * @param {Array<{ name?: string }>} versions
+ * @param {string} version
+ * @returns {boolean}
+ */
+function versionIsListed(versions, version) {
+  return versions.some(entry => entry && entry.name === version);
+}
+
+/**
+ * @param {string|null} header
+ * @returns {string|null}
+ */
+function nextLink(header) {
+  if (!header) {
+    return null;
+  }
+  const part = header.split(',').map(item => item.trim()).find(item => item.endsWith('rel="next"'));
+  if (!part) {
+    return null;
+  }
+  const match = part.match(/<([^>]+)>/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Package versions already on GitHub Packages. An unknown package is an empty list.
+ * @param {string} owner
+ * @param {string} packageId
+ * @param {string} token
+ * @returns {Promise<Array<{ name?: string }>>}
+ */
+async function githubPackageVersions(owner, packageId, token) {
+  const versions = [];
+  let url = `https://api.github.com/users/${encodeURIComponent(owner)}/packages/nuget/${encodeURIComponent(packageId)}/versions?per_page=100`;
+  while (url) {
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'event-registry'
+      }
+    });
+    if (response.status === 404) {
+      return [];
+    }
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 200);
+      const error = new Error(`GitHub Packages lookup failed (${response.status}): ${detail}`);
+      error.status = response.status;
+      throw error;
+    }
+    versions.push(...await response.json());
+    url = nextLink(response.headers.get('link'));
+  }
+  return versions;
+}
+
+/**
+ * Stop before tagging when this exact version is already published.
+ * A lookup failure still pushes, and the push itself refuses to overwrite.
+ * @param {string} owner
+ * @param {string} packageId
+ * @param {string} version
+ * @param {string} token
+ */
+async function assertGitHubVersionAvailable(owner, packageId, version, token) {
+  let versions;
+  try {
+    versions = await githubPackageVersions(owner, packageId, token);
+  } catch (error) {
+    console.error(`⚠️  Could not list GitHub Packages versions: ${error.message}`);
+    console.error('   The push will continue and will fail if that version already exists.');
+    return;
+  }
+  if (versionIsListed(versions, version)) {
+    console.error(`❌ ${packageId} ${version} is already published to GitHub Packages. Not overwriting, and not tagging.`);
+    process.exit(1);
+  }
+}
+
+/**
+ * @param {string} feedUrl
+ * @param {string} username
+ * @param {string} token
+ * @returns {string}
+ */
+function addGitHubSource(feedUrl, username, token) {
+  const sourceName = 'eventcontracts-github';
+  try {
+    execFileSync('dotnet', ['nuget', 'remove', 'source', sourceName], { stdio: 'ignore' });
+  } catch {
+    // The source is absent on a clean runner.
+  }
+  execFileSync('dotnet', [
+    'nuget', 'add', 'source', feedUrl,
+    '--name', sourceName,
+    '--username', username,
+    '--password', token,
+    '--store-password-in-clear-text'
+  ], { stdio: 'inherit' });
+  return sourceName;
+}
+
+/**
  * Main execution
  */
-function main() {
+async function main() {
   console.log('📦 NuGet Package Publisher\n');
   
   const options = parseArgs();
@@ -190,7 +326,28 @@ function main() {
   } else {
     console.log(`📌 Version: ${packageVersion}`);
   }
-  
+  assertPackageVersion(packageVersion);
+
+  let feedUrl = options.feed;
+  if (!feedUrl || feedUrl === 'nuget.org') {
+    feedUrl = 'https://api.nuget.org/v3/index.json';
+  }
+  const githubOwner = ownerFromGitHubFeed(feedUrl);
+
+  if (!options.dryRun && options.failIfExists) {
+    if (!githubOwner) {
+      console.error('❌ Error: --fail-if-exists is only supported for a nuget.pkg.github.com feed');
+      process.exit(1);
+    }
+    const lookupKey = options.apiKey || process.env.NUGET_API_KEY;
+    if (!lookupKey) {
+      console.error('\n❌ Error: API key required for publishing');
+      console.error('   Provide via --api-key or set NUGET_API_KEY environment variable');
+      process.exit(1);
+    }
+    await assertGitHubVersionAvailable(githubOwner, packageId, packageVersion, lookupKey);
+  }
+
   // Build
   if (!options.skipBuild) {
     console.log('\n🔨 Building project...');
@@ -219,35 +376,53 @@ function main() {
     return;
   }
   
-  // Determine API key
-  let apiKey = options.apiKey || process.env.NUGET_API_KEY;
+  const apiKey = options.apiKey || process.env.NUGET_API_KEY;
   if (!apiKey) {
     console.error('\n❌ Error: API key required for publishing');
     console.error('   Provide via --api-key or set NUGET_API_KEY environment variable');
     process.exit(1);
   }
-  
-  // Determine feed
-  let feedUrl = options.feed;
-  if (!feedUrl || feedUrl === 'nuget.org') {
-    feedUrl = 'https://api.nuget.org/v3/index.json';
-    console.log(`\n📤 Publishing to nuget.org...`);
-  } else {
-    console.log(`\n📤 Publishing to ${feedUrl}...`);
-  }
-  
-  const pushCommand = `dotnet nuget push "${nupkgPath}" --api-key "${apiKey}" --source "${feedUrl}" --skip-duplicate`;
-  
+
   try {
-    exec(pushCommand, { quiet: false });
+    if (githubOwner) {
+      const username = options.username || githubOwner;
+      console.log(`\n📤 Publishing to ${feedUrl}...`);
+      const sourceName = addGitHubSource(feedUrl, username, apiKey);
+      const pushArgs = ['nuget', 'push', nupkgPath, '--source', sourceName];
+      if (!options.failIfExists) {
+        pushArgs.push('--skip-duplicate');
+      }
+      execFileSync('dotnet', pushArgs, { stdio: 'inherit' });
+    } else {
+      console.log(`\n📤 Publishing to ${feedUrl}...`);
+      const pushArgs = ['nuget', 'push', nupkgPath, '--api-key', apiKey, '--source', feedUrl];
+      if (!options.failIfExists) {
+        pushArgs.push('--skip-duplicate');
+      }
+      execFileSync('dotnet', pushArgs, { stdio: 'inherit' });
+    }
     console.log(`\n✅ Successfully published ${packageId} ${packageVersion}`);
     console.log(`   Feed: ${feedUrl}`);
   } catch (error) {
     console.error('\n❌ Failed to publish package');
-    console.error('   Check your API key and feed URL');
+    if (options.failIfExists) {
+      console.error(`   ${packageId} ${packageVersion} was not overwritten. If it is already on the feed, delete that version or publish a new one.`);
+    } else {
+      console.error('   Check your API key and feed URL');
+    }
     process.exit(1);
   }
 }
 
-// Run
-main();
+if (require.main === module) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  ownerFromGitHubFeed,
+  versionIsListed,
+  nextLink
+};

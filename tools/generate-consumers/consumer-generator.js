@@ -14,7 +14,8 @@
 const fs = require('fs');
 const path = require('path');
 const Handlebars = require('handlebars');
-const { DEFAULT_NAMESPACE, DEFAULT_PACKAGE_VERSION } = require('../generate-contracts/defaults');
+const { DEFAULT_NAMESPACE } = require('../generate-contracts/defaults');
+const { releasedPackageVersion } = require('../generate-contracts/resolve-package-version');
 const { toCSharpDomainName, toCSharpNamespace } = require('../generate-contracts/type-mapper');
 const { eventsDirectory } = require('../validate-schema-helpers');
 
@@ -35,7 +36,8 @@ function parseArgs() {
     allServices: false,
     namespace: null,
     events: null,
-    check: false
+    check: false,
+    version: null
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -58,6 +60,9 @@ function parseArgs() {
         break;
       case '--check':
         options.check = true;
+        break;
+      case '--version':
+        options.version = args[++i];
         break;
       case '--help':
         showHelp();
@@ -101,6 +106,7 @@ Options:
   --all-services         Generate consumers for all services
   --namespace <ns>       Custom namespace (default: <ServiceName>.Consumers)
   --events <dir>         Events directory (default: events/ in the repository)
+  --version <ver>        EventContracts package version (default: latest release tag)
   --check                Compare generated consumers with the registry
   --help                 Show this help
 
@@ -598,14 +604,14 @@ function generateConsumer(group, namespace, templates) {
 /**
  * Generate project file
  */
-function generateProjectFile(serviceName, namespace, templates) {
+function generateProjectFile(serviceName, namespace, templates, packageVersion) {
   const projectName = namespace.split('.')[0];
-  
+
   const data = {
     projectName: `${projectName}.Consumers`,
     namespace,
     contractsPackageId: DEFAULT_NAMESPACE,
-    contractsPackageVersion: DEFAULT_PACKAGE_VERSION,
+    contractsPackageVersion: packageVersion,
     year: new Date().getFullYear()
   };
 
@@ -615,7 +621,7 @@ function generateProjectFile(serviceName, namespace, templates) {
 /**
  * Generate README
  */
-function generateReadme(serviceName, events, templates) {
+function generateReadme(serviceName, events, templates, packageVersion) {
   const uniqueEvents = groupEventsByName(events).map(group => ({
     eventName: group.eventName,
     className: group.className,
@@ -628,7 +634,7 @@ function generateReadme(serviceName, events, templates) {
     serviceName,
     events: uniqueEvents,
     contractsPackageId: DEFAULT_NAMESPACE,
-    contractsPackageVersion: DEFAULT_PACKAGE_VERSION
+    contractsPackageVersion: packageVersion
   };
 
   return templates.readme(data);
@@ -731,13 +737,14 @@ function generateForService(serviceName, events, options, templates) {
   // Generate project file
   const projectName = namespace.split('.')[0];
   const csprojPath = path.join(serviceDir, `${projectName}.Consumers.csproj`);
-  const csprojContent = generateProjectFile(serviceName, namespace, templates);
+  const packageVersion = options.version || releasedPackageVersion();
+  const csprojContent = generateProjectFile(serviceName, namespace, templates, packageVersion);
   fs.writeFileSync(csprojPath, csprojContent, 'utf8');
   console.log(`   ✅ Generated: ${path.relative(process.cwd(), csprojPath)}`);
 
   // Generate README (pass all events for version info)
   const readmePath = path.join(serviceDir, 'README.md');
-  const readmeContent = generateReadme(serviceName, events, templates);
+  const readmeContent = generateReadme(serviceName, events, templates, packageVersion);
   fs.writeFileSync(readmePath, readmeContent, 'utf8');
   console.log(`   ✅ Generated: ${path.relative(process.cwd(), readmePath)}`);
 
@@ -953,7 +960,7 @@ function main() {
 
   console.log('\n✅ Generation complete!');
   console.log('\n📝 Next steps:');
-  console.log(`  1. Add ${DEFAULT_NAMESPACE} NuGet package reference`);
+  console.log('  1. Restore the EventContracts package, or build with -p:UseLocalContracts=true');
   console.log('  2. Implement business logic in each consumer');
   console.log('  3. Register consumers with MassTransit in your startup');
   console.log('  4. Configure RabbitMQ connection');

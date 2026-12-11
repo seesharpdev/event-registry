@@ -19,6 +19,9 @@ on:
       - '.github/workflows/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   generate-consumers:
     name: Generate Consumer Projects
@@ -27,6 +30,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -43,17 +49,44 @@ jobs:
           cd tools
           npm install
 
+      - name: Resolve smoke-test version
+        id: version
+        env:
+          PRERELEASE: ${{ github.event_name == 'pull_request' && format('pr.{0}', github.event.pull_request.number) || format('ci.{0}', github.run_number) }}
+        run: node tools/generate-contracts/resolve-package-version.js --prerelease "$PRERELEASE" --github-output "$GITHUB_OUTPUT"
+
       - name: Generate .NET contracts from schemas
-        run: |
-          node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet
+        run: node tools/generate-contracts/dotnet-generator.js --output ./generated/dotnet --version "${{ steps.version.outputs.version }}"
+
+      - name: Pack contracts to a local feed
+        run: dotnet pack generated/dotnet/EventContracts/EventContracts.csproj -c Release -o generated/nuget-feed
 
       - name: Generate consumer projects
-        run: |
-          node tools/generate-consumers/consumer-generator.js --output ./generated --all-services
+        run: node tools/generate-consumers/consumer-generator.js --output ./generated --all-services --version "${{ steps.version.outputs.version }}"
 
       - name: Check generated consumers match the registry
+        run: node tools/generate-consumers/consumer-generator.js --output ./generated --check
+
+      - name: Write local NuGet config
         run: |
-          node tools/generate-consumers/consumer-generator.js --output ./generated --check
+          cat > generated/nuget.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local-contracts" value="nuget-feed" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local-contracts">
+                <package pattern="EventContracts" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
 
       - name: Build generated consumers
         run: |
@@ -74,3 +107,4 @@ jobs:
           path: |
             generated/*/
             !generated/dotnet/
+            !generated/nuget-feed/

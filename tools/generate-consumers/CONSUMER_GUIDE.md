@@ -150,17 +150,23 @@ Generated consumer classes, the consumer project file, and the generated README 
 
 ## Integration Steps
 
-### 1. Add NuGet Package Reference
+### 1. Contract reference
 
-```bash
-cd generated/billing-service
-dotnet add package EventContracts --version 2.0.0
-```
+The generated project restores the `EventContracts` package. The version is the latest `eventcontracts/v*` tag. When no tag exists yet, it is the baseline in [version.props](../generate-contracts/version.props), which is `2.0.0`.
 
-Or manually in `.csproj`:
 ```xml
 <PackageReference Include="EventContracts" Version="2.0.0" />
 ```
+
+`2.0.0` in that example is the baseline. Regeneration writes the released tag version into the project.
+
+Compile against contracts generated in this repository instead of the package:
+
+```bash
+dotnet build -p:UseLocalContracts=true
+```
+
+That uses `../dotnet/EventContracts` and does not restore the package. The MassTransit sample sets `UseLocalContracts` so a clean clone builds after `npm run generate`.
 
 ### 2. Implement Business Logic
 
@@ -379,7 +385,7 @@ public class OrderCreatedConsumerTests
 
 ### Integration testing with the in-memory harness
 
-[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample that references `generated/dotnet/EventContracts`. It uses MassTransit's in-memory transport, so neither `dotnet test` nor the console needs a broker. Generate the contracts first:
+[`samples/masstransit/`](../../samples/masstransit/) is a `net10.0` publisher/consumer sample. It sets `UseLocalContracts`, so it compiles against `generated/dotnet/EventContracts`. It uses MassTransit's in-memory transport, so neither `dotnet test` nor the console needs a broker. Generate the contracts first:
 
 ```bash
 npm run generate
@@ -475,7 +481,7 @@ public class OrderCreatedHarnessTest
 
 ### Message Serialization Errors
 
-Ensure `EventContracts` package versions match between producer and consumer:
+Producers and consumers need the same `EventContracts` version. That version is the latest `eventcontracts/v*` tag:
 
 ```bash
 dotnet list package | grep EventContracts

@@ -68,7 +68,9 @@ test('generated consumer project uses the contracts package version from default
       '--events',
       eventsDir,
       '--service',
-      'ledger-service'
+      'ledger-service',
+      '--version',
+      '2.0.0'
     ], { cwd: repoRoot, stdio: 'pipe' });
 
     const reference =
@@ -80,11 +82,13 @@ test('generated consumer project uses the contracts package version from default
     const readme = fs.readFileSync(path.join(outputDir, 'ledger-service', 'README.md'), 'utf8');
 
     expect(csproj).toContain(reference);
-    expect(csproj.indexOf(`../dotnet/${DEFAULT_NAMESPACE}/${DEFAULT_NAMESPACE}.csproj`))
-      .toBeLessThan(csproj.indexOf(`../${DEFAULT_NAMESPACE}/${DEFAULT_NAMESPACE}.csproj`));
+    expect(csproj).toContain(`Condition="'$(UseLocalContracts)' == 'true'"`);
+    expect(csproj).toContain(`Condition="'$(UseLocalContracts)' != 'true'"`);
+    expect(csproj).not.toContain('Exists(');
     expect(readme).toContain(
       `<PackageReference Include="${DEFAULT_NAMESPACE}" Version="${DEFAULT_PACKAGE_VERSION}" />`
     );
+    expect(readme).toContain('UseLocalContracts=true');
     expect(DEFAULT_PACKAGE_VERSION).toBe('2.0.0');
     expect(csproj).not.toContain('Version="1.0.0"');
   } finally {
@@ -424,7 +428,8 @@ describe('consumers generated from the registry', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consumers-'));
 
-    const contracts = generateAllContracts(outputDir, { build: false });
+    const contractsDir = path.join(outputDir, 'dotnet');
+    const contracts = generateAllContracts(contractsDir, { build: false });
     if (!contracts) {
       throw new Error('contract generation failed');
     }
@@ -481,7 +486,14 @@ describe('consumers generated from the registry', () => {
     expect(projects.length).toBeGreaterThan(1);
     for (const project of projects) {
       try {
-        execFileSync('dotnet', ['build', project, '-c', 'Release', '--nologo'], {
+        execFileSync('dotnet', [
+          'build',
+          project,
+          '-c',
+          'Release',
+          '--nologo',
+          '-p:UseLocalContracts=true'
+        ], {
           stdio: 'pipe',
           encoding: 'utf8'
         });
