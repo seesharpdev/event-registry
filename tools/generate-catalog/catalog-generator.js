@@ -13,14 +13,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const {
   loadJsonFile,
   eventsDirectory,
   repositoryRoot,
   findAllSchemas
 } = require('../validate-schema-helpers');
-
-const REPO_BLOB = 'https://github.com/seesharpdev/event-registry/blob/main';
 
 /**
  * @param {string} value
@@ -47,17 +46,42 @@ function repoRelative(eventsDir, filePath) {
 }
 
 /**
+ * Blob URL prefix from the origin remote, so the catalog is not tied to one owner.
+ * @returns {string}
+ */
+function githubBlobBase() {
+  let remote;
+  try {
+    remote = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd: repositoryRoot(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    }).trim();
+  } catch (err) {
+    throw new Error('Cannot read the origin remote to build catalog links.');
+  }
+
+  const match = remote.match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/);
+  if (!match) {
+    throw new Error(`Origin remote is not a GitHub repository: ${remote}`);
+  }
+
+  return `https://github.com/${match[1]}/${match[2]}/blob/main`;
+}
+
+/**
  * Link to a file on the main branch.
  * @param {string} eventsDir
  * @param {string} filePath
+ * @param {string} blobBase
  * @returns {string}
  */
-function blobHref(eventsDir, filePath) {
+function blobHref(eventsDir, filePath, blobBase) {
   const relative = repoRelative(eventsDir, filePath)
     .split('/')
     .map(segment => encodeURIComponent(segment))
     .join('/');
-  return `${REPO_BLOB}/${relative}`;
+  return `${blobBase}/${relative}`;
 }
 
 /**
@@ -100,6 +124,8 @@ function collectVersions(eventsDir) {
       status: metadata.status,
       owner: metadata.owner,
       consumers,
+      deprecatedAt: metadata.deprecatedAt || '',
+      sunsetDate: metadata.sunsetDate || '',
       schemaPath,
       examples: listExamples(versionDir).map(name => path.join(versionDir, 'examples', name))
     };
@@ -151,11 +177,27 @@ function groupVersions(versions) {
 }
 
 /**
- * @param {string} eventsDir
- * @param {object} version
+ * A metadata date row, omitted when the event has no such date.
+ * @param {string} label
+ * @param {string} value
  * @returns {string}
  */
-function renderVersion(eventsDir, version) {
+function dateRow(label, value) {
+  if (!value) {
+    return '';
+  }
+  return `
+        <dt>${label}</dt>
+        <dd>${escapeHtml(value)}</dd>`;
+}
+
+/**
+ * @param {string} eventsDir
+ * @param {object} version
+ * @param {string} blobBase
+ * @returns {string}
+ */
+function renderVersion(eventsDir, version, blobBase) {
   const id = `${version.domain}-${version.eventName}-${version.version}`
     .replace(/[^A-Za-z0-9-]/g, '');
   const consumers = version.consumers.length === 0
@@ -166,11 +208,11 @@ function renderVersion(eventsDir, version) {
     : `<ul>
         ${version.examples.map(examplePath => {
           const name = path.basename(examplePath);
-          const href = escapeHtml(blobHref(eventsDir, examplePath));
+          const href = escapeHtml(blobHref(eventsDir, examplePath, blobBase));
           return `<li><a href="${href}">${escapeHtml(name)}</a></li>`;
         }).join('\n        ')}
       </ul>`;
-  const schemaHref = escapeHtml(blobHref(eventsDir, version.schemaPath));
+  const schemaHref = escapeHtml(blobHref(eventsDir, version.schemaPath, blobBase));
 
   return `<article id="${id}">
       <h3>${escapeHtml(version.version)}</h3>
@@ -180,7 +222,7 @@ function renderVersion(eventsDir, version) {
         <dt>Producer</dt>
         <dd>${escapeHtml(version.owner)}</dd>
         <dt>Consumers</dt>
-        ${consumers}
+        ${consumers}${dateRow('Deprecated', version.deprecatedAt)}${dateRow('Sunset', version.sunsetDate)}
       </dl>
       <p><a href="${schemaHref}">schema.json</a></p>
       ${examples}
@@ -190,13 +232,14 @@ function renderVersion(eventsDir, version) {
 /**
  * @param {string} eventsDir
  * @param {object[]} domains
+ * @param {string} blobBase
  * @returns {string}
  */
-function renderPage(eventsDir, domains) {
+function renderPage(eventsDir, domains, blobBase) {
   const body = domains.map(domain => {
     const events = domain.events.map(event => {
       const versions = event.versions
-        .map(version => renderVersion(eventsDir, version))
+        .map(version => renderVersion(eventsDir, version, blobBase))
         .join('\n    ');
       return `<section>
     <h2>${escapeHtml(event.eventName)}</h2>
@@ -304,10 +347,11 @@ a {
  * @returns {string}
  */
 function writeCatalog(eventsDir, outputDir) {
+  const blobBase = githubBlobBase();
   const domains = groupVersions(collectVersions(eventsDir));
   fs.mkdirSync(outputDir, { recursive: true });
   const indexPath = path.join(outputDir, 'index.html');
-  fs.writeFileSync(indexPath, renderPage(eventsDir, domains));
+  fs.writeFileSync(indexPath, renderPage(eventsDir, domains, blobBase));
   fs.writeFileSync(path.join(outputDir, 'catalog.css'), CATALOG_CSS);
   return indexPath;
 }
