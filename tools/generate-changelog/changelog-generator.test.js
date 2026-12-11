@@ -12,8 +12,11 @@ const {
   renderPendingRelease,
   renderRelease,
   run,
-  truncateForRelease
+  truncateForRelease,
+  unresolvableCompareRefs
 } = require('./changelog-generator');
+
+const OTHER_EDITS = 'Other edits that the compatibility check does not classify, such as descriptions or nested properties.';
 
 const REPO_URL = 'https://github.com/example-org/event-registry';
 const ORDER_V1 = 'events/orders/OrderCreated/v1/schema.json';
@@ -292,12 +295,134 @@ test('the command line writes the changelog for two refs to a file', () => {
     commitAll(dir, 'break');
 
     const out = path.join(dir, 'CHANGELOG.out.md');
-    run(['--repo', dir, '--repo-url', REPO_URL, '--from', `${TAG_PREFIX}2.0.0`, '--version', '3.0.0', '--out', out]);
+    const warn = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      run(['--repo', dir, '--repo-url', REPO_URL, '--from', `${TAG_PREFIX}2.0.0`, '--version', '3.0.0', '--out', out]);
+    } finally {
+      warn.mockRestore();
+    }
     const text = fs.readFileSync(out, 'utf8');
     expect(text).toContain('# Changelog');
     expect(text).toContain('## 3.0.0 - ');
     expect(text).toContain('- **Breaking:** Removed property: legacyId');
     expect(text).toContain(`${REPO_URL}/compare/${TAG_PREFIX}2.0.0...HEAD`);
+  });
+});
+
+test('a description-only change is listed as an edit the compatibility check does not classify', () => {
+  withRepo(dir => {
+    const schema = orderSchema();
+    schema.properties.orderId.description = 'The order identifier';
+    writeSchema(dir, ORDER_V1, schema);
+    commitAll(dir, 'reword description');
+
+    const text = render(dir, `${TAG_PREFIX}2.0.0`, 'HEAD', '2.0.1');
+    expect(text).toContain('#### v1 (changed)');
+    expect(text).toContain(`- ${OTHER_EDITS}`);
+    expect(text).not.toContain('Breaking:**');
+    expect(text).not.toContain('Non-breaking:');
+  });
+});
+
+test('a nested-property change is listed as an edit the compatibility check does not classify', () => {
+  withRepo(dir => {
+    const withAddress = orderSchema();
+    withAddress.properties.address = { type: 'object', properties: { street: { type: 'string' } } };
+    writeSchema(dir, ORDER_V1, withAddress);
+    commitAll(dir, 'add address');
+    tag(dir, '2.1.0');
+
+    const nested = orderSchema();
+    nested.properties.address = {
+      type: 'object',
+      properties: { street: { type: 'string' }, postalCode: { type: 'string' } }
+    };
+    writeSchema(dir, ORDER_V1, nested);
+    commitAll(dir, 'add nested postal code');
+
+    const text = render(dir, `${TAG_PREFIX}2.1.0`, 'HEAD', '2.2.0');
+    expect(text).toContain('#### v1 (changed)');
+    expect(text).toContain(`- ${OTHER_EDITS}`);
+    expect(text).not.toContain('Non-breaking:');
+  });
+});
+
+test('an edit the check does classify does not also get the unclassified line', () => {
+  withRepo(dir => {
+    const schema = orderSchema();
+    schema.properties.note = { type: 'string' };
+    writeSchema(dir, ORDER_V1, schema);
+    commitAll(dir, 'add note');
+
+    expect(render(dir, `${TAG_PREFIX}2.0.0`, 'HEAD', '2.1.0')).not.toContain(OTHER_EDITS);
+  });
+});
+
+test('the oldest release in the history is the initial release and has no previous tag', () => {
+  withRepo(dir => {
+    writeRepoFile(dir, 'tools/generate-contracts/dotnet-generator.js', '// changed\n');
+    commitAll(dir, 'generator');
+    tag(dir, '2.0.1');
+
+    const releases = buildHistory(dir);
+    expect(releases.map(release => release.version)).toEqual(['2.0.1', '2.0.0']);
+    const oldest = releases[releases.length - 1];
+    expect(oldest.initial).toBe(true);
+    expect(oldest.compareFrom).toBeNull();
+    expect(releases[0].initial).toBe(false);
+    expect(releases[0].compareFrom).toBe(`${TAG_PREFIX}2.0.0`);
+
+    const sections = renderChangelog(releases, { repoUrl: REPO_URL }).split(/^## /m).slice(1);
+    const initial = sections.find(section => section.startsWith('2.0.0 '));
+    expect(initial).toContain('Initial release.');
+    expect(initial).toContain('#### v1 (added)');
+    expect(initial).not.toContain('Full diff');
+  });
+});
+
+test('the release body is cut at the limit and the changelog asset is not', () => {
+  withRepo(dir => {
+    for (let index = 0; index < 20; index += 1) {
+      writeSchema(dir, `events/orders/Order${index}/v1/schema.json`, orderSchema());
+    }
+    commitAll(dir, 'many schemas');
+
+    const resolved = resolvePackageVersion({ repoRoot: dir });
+    const full = renderPendingRelease(dir, resolved, { repoUrl: REPO_URL });
+    const cut = renderPendingRelease(dir, resolved, { repoUrl: REPO_URL, limit: 400 });
+
+    expect(full).not.toContain('Truncated');
+    expect(cut.length).toBeLessThanOrEqual(400);
+    expect(cut).toContain('Truncated. The full text is in the CHANGELOG.md release asset.');
+    expect(cut.length).toBeLessThan(full.length);
+
+    const history = renderChangelog(buildHistory(dir, resolved), { repoUrl: REPO_URL });
+    expect(history).not.toContain('Truncated');
+    expect(history).toContain('### orders/Order19');
+  });
+});
+
+test('only a release tag or a commit SHA is a resolvable compare ref', () => {
+  expect(unresolvableCompareRefs([`${TAG_PREFIX}2.0.0`, 'a1b2c3d', 'a'.repeat(40)])).toEqual([]);
+  expect(unresolvableCompareRefs(['origin/main', 'HEAD', `${TAG_PREFIX}2.0.0`])).toEqual(['origin/main', 'HEAD']);
+  expect(unresolvableCompareRefs(['main', `${TAG_PREFIX}2.0`])).toEqual(['main', `${TAG_PREFIX}2.0`]);
+});
+
+test('--from and --to warn when a ref would give a compare link that does not resolve', () => {
+  withRepo(dir => {
+    const out = path.join(dir, 'CHANGELOG.out.md');
+    const warn = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      run(['--repo', dir, '--repo-url', REPO_URL, '--from', `${TAG_PREFIX}2.0.0`, '--to', 'HEAD', '--out', out]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('HEAD is neither a release tag (eventcontracts/vX.Y.Z) nor a commit SHA');
+
+      warn.mockClear();
+      run(['--repo', dir, '--repo-url', REPO_URL, '--from', `${TAG_PREFIX}2.0.0`, '--to', `${TAG_PREFIX}2.0.0`, '--out', out]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

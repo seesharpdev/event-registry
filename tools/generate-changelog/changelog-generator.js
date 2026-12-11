@@ -333,7 +333,8 @@ function buildPendingRelease(repoRoot, resolved) {
  * Body for the GitHub release of the version about to be published.
  * @param {string} repoRoot
  * @param {object} resolved Result of resolvePackageVersion.
- * @param {{ repoUrl?: string }} [options]
+ * @param {{ repoUrl?: string, limit?: number }} [options] limit caps the body length and defaults
+ *   to the GitHub release body limit.
  * @returns {string}
  */
 function renderPendingRelease(repoRoot, resolved, options = {}) {
@@ -343,7 +344,18 @@ function renderPendingRelease(repoRoot, resolved, options = {}) {
   }
   const repoUrl = options.repoUrl || resolveRepositoryUrl();
   const body = renderRelease(release, { repoUrl, withTitle: false });
-  return truncateForRelease(`${body.trimEnd()}\n`);
+  return truncateForRelease(`${body.trimEnd()}\n`, options.limit);
+}
+
+/**
+ * Refs in a compare link that GitHub cannot resolve. A release tag or a commit SHA resolves.
+ * HEAD and remote-tracking names such as origin/main do not, so the link would be dead.
+ * @param {string[]} refs
+ * @returns {string[]}
+ */
+function unresolvableCompareRefs(refs) {
+  const resolvable = ref => new RegExp(`^${TAG_PREFIX}\\d+\\.\\d+\\.\\d+$`).test(ref) || /^[0-9a-f]{7,40}$/i.test(ref);
+  return refs.filter(ref => !resolvable(ref));
 }
 
 /**
@@ -408,6 +420,8 @@ function printHelp() {
 --history  CHANGELOG.md text: every eventcontracts/v* release, plus the pending one.
 --from     Changelog for the schema changes between two refs (tags or commits).
            --to defaults to HEAD. --version labels the entry and defaults to --to.
+           The compare link only resolves on GitHub for tags and commit SHAs, so any
+           other ref (HEAD, origin/main) gets a warning.
 --out      Write to a file instead of stdout.
 --repo     Repository to read. Defaults to the current repository.
 --repo-url Base URL for compare links. Defaults to the GitHub Actions repository.
@@ -439,6 +453,13 @@ function run(argv) {
   } else if (options.history) {
     text = renderChangelog(buildHistory(repoRoot, resolvePackageVersion({ repoRoot })), { repoUrl });
   } else {
+    const dead = unresolvableCompareRefs([options.from, options.to]);
+    if (dead.length > 0) {
+      console.error(
+        `Warning: ${dead.join(', ')} ${dead.length === 1 ? 'is' : 'are'} neither a release tag (${TAG_PREFIX}X.Y.Z) `
+        + 'nor a commit SHA, so the compare link in the changelog will not resolve on GitHub.'
+      );
+    }
     const release = buildRelease(repoRoot, {
       from: options.from,
       to: options.to,
@@ -476,5 +497,6 @@ module.exports = {
   renderPendingRelease,
   renderRelease,
   run,
-  truncateForRelease
+  truncateForRelease,
+  unresolvableCompareRefs
 };

@@ -72,3 +72,16 @@ test('the workflows that run the changelog generator also run for its files', ()
   const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
   expect((text.match(/'tools\/generate-changelog\/\*\*'/g) || []).length).toBe(2);
 });
+
+test('the notes and changelog step runs only when the version is published', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'contract-generation.yml'), 'utf8');
+  const publishJob = text.slice(text.indexOf('publish-contracts:'));
+  const start = publishJob.indexOf('- name: Write release notes and changelog');
+  expect(start).toBeGreaterThan(-1);
+  const rest = publishJob.slice(start + 1);
+  const next = rest.search(/\n {6}- name:/);
+  const step = rest.slice(0, next);
+  expect(step).toContain("if: steps.version.outputs.publish == 'true'");
+  expect(step).toContain('changelog-generator.js --release --out release-notes.md');
+  expect(step).toContain('changelog-generator.js --history --out CHANGELOG.md');
+});

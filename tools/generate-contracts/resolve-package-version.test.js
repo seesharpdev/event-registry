@@ -453,6 +453,7 @@ test('the command line writes the package id and release tag for the workflows',
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
 test('--notes is gone: release notes come from the changelog generator', () => {
   const result = spawnSync(process.execPath, [path.join(__dirname, 'resolve-package-version.js'), '--notes'], {
     encoding: 'utf8'
