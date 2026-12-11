@@ -140,16 +140,183 @@ function detectAntiPatterns(schema) {
 }
 
 /**
+ * correlationId is recommended so a trace can cross service boundaries.
+ * Integer and non-uuid string ids are already reported by detectAntiPatterns.
+ * @param {object} schema
+ * @returns {string[]}
+ */
+function warnAboutCorrelationId(schema) {
+  const warnings = [];
+  const property = schema.properties && schema.properties.correlationId;
+
+  if (!property) {
+    warnings.push(
+      'Missing correlationId. Add a string property with format "uuid" '
+      + '(see conventions/schema-guidelines.md).'
+    );
+    return warnings;
+  }
+
+  const reportedAsId = property.type === 'integer'
+    || (property.type === 'string' && property.format !== 'uuid');
+  if (property.type === 'string' && property.format === 'uuid') {
+    return warnings;
+  }
+  if (!reportedAsId) {
+    warnings.push('correlationId should be a string with format "uuid".');
+  }
+
+  return warnings;
+}
+
+/**
+ * YYYY-MM-DD as a UTC date, or null when the value is not a real date.
+ * @param {string} value
+ * @returns {Date|null}
+ */
+function parseUtcDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return null;
+  }
+
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const sameDay = date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+
+  return sameDay ? date : null;
+}
+
+/**
+ * Add calendar months in UTC, clamping the day to the target month.
+ * @param {Date} date
+ * @param {number} months
+ * @returns {Date}
+ */
+function addUtcMonths(date, months) {
+  const year = date.getUTCFullYear();
+  const monthIndex = date.getUTCMonth() + months;
+  const day = date.getUTCDate();
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, monthIndex, Math.min(day, lastDay)));
+}
+
+/**
+ * Today at UTC midnight.
+ * @returns {Date}
+ */
+function todayUtc() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/**
+ * Parse an optional lifecycle date. A present value that is not a real date is an error.
+ * @param {object} metadata
+ * @param {string} field
+ * @param {string[]} errors
+ * @returns {Date|null}
+ */
+function readLifecycleDate(metadata, field, errors) {
+  if (!(field in metadata) || metadata[field] === undefined || metadata[field] === null) {
+    return null;
+  }
+
+  const parsed = parseUtcDate(metadata[field]);
+  if (!parsed) {
+    errors.push(
+      `metadata.json ${field} "${metadata[field]}" must be a real date in YYYY-MM-DD format`
+    );
+    return null;
+  }
+
+  return parsed;
+}
+
+/**
+ * Deprecated events may still list consumers. Sunset and retired events may not.
+ * @param {object} metadata
+ * @param {string[]} errors
+ * @param {string[]} warnings
+ */
+function warnOrFailOnConsumers(metadata, errors, warnings) {
+  if (!Array.isArray(metadata.consumers)) {
+    return;
+  }
+
+  const listed = metadata.consumers
+    .map(consumer => String(consumer).trim())
+    .filter(consumer => consumer !== '');
+  if (listed.length === 0) {
+    return;
+  }
+
+  const names = listed.join(', ');
+  if (metadata.status === 'deprecated') {
+    warnings.push(
+      `metadata.json status is "deprecated" and consumers still lists ${names}. `
+      + 'Migrate those consumers.'
+    );
+    return;
+  }
+
+  if (metadata.status === 'sunset' || metadata.status === 'retired') {
+    errors.push(
+      `metadata.json status is "${metadata.status}" but consumers still lists ${names}. `
+      + 'Sunset and retired events cannot list consumers.'
+    );
+  }
+}
+
+/**
+ * Lifecycle rules for deprecatedAt, sunsetDate, and listed consumers.
+ * @param {object} metadata
+ * @returns {{ errors: string[], warnings: string[] }}
+ */
+function checkEventLifecycle(metadata) {
+  const errors = [];
+  const warnings = [];
+  const deprecatedAt = readLifecycleDate(metadata, 'deprecatedAt', errors);
+  const sunsetDate = readLifecycleDate(metadata, 'sunsetDate', errors);
+
+  if (deprecatedAt && sunsetDate) {
+    const earliest = addUtcMonths(deprecatedAt, 6);
+    if (sunsetDate.getTime() < earliest.getTime()) {
+      errors.push(
+        `metadata.json sunsetDate "${metadata.sunsetDate}" is less than 6 months after `
+        + `deprecatedAt "${metadata.deprecatedAt}".`
+      );
+    }
+  }
+
+  if (sunsetDate && metadata.status !== 'retired' && sunsetDate.getTime() < todayUtc().getTime()) {
+    errors.push(
+      `metadata.json sunsetDate "${metadata.sunsetDate}" is in the past and status is `
+      + `"${metadata.status}". Set status to "retired" and clear consumers.`
+    );
+  }
+
+  warnOrFailOnConsumers(metadata, errors, warnings);
+  return { errors, warnings };
+}
+
+/**
  * Validate metadata.json file
+ * @param {string} schemaPath
+ * @returns {{ errors: string[], warnings: string[] }}
  */
 function validateMetadata(schemaPath) {
   const errors = [];
+  const warnings = [];
   const schemaDir = path.dirname(schemaPath);
   const metadataPath = path.join(schemaDir, 'metadata.json');
   
   if (!fileExists(metadataPath)) {
     errors.push('metadata.json file is missing');
-    return errors;
+    return { errors, warnings };
   }
   
   try {
@@ -178,6 +345,10 @@ function validateMetadata(schemaPath) {
     if (metadata.consumers && !Array.isArray(metadata.consumers)) {
       errors.push('metadata.json consumers must be an array');
     }
+
+    const lifecycle = checkEventLifecycle(metadata);
+    errors.push(...lifecycle.errors);
+    warnings.push(...lifecycle.warnings);
     
     // Check consistency with path and schema
     try {
@@ -206,7 +377,7 @@ function validateMetadata(schemaPath) {
     errors.push(`Error validating metadata.json: ${err.message}`);
   }
   
-  return errors;
+  return { errors, warnings };
 }
 
 /**
@@ -278,10 +449,12 @@ function validateSchema(schemaPath) {
   // 5. Check for anti-patterns
   const antiPatternWarnings = detectAntiPatterns(schema);
   warnings.push(...antiPatternWarnings);
+  warnings.push(...warnAboutCorrelationId(schema));
   
   // 6. Validate metadata.json
-  const metadataErrors = validateMetadata(schemaPath);
-  errors.push(...metadataErrors);
+  const metadataResult = validateMetadata(schemaPath);
+  errors.push(...metadataResult.errors);
+  warnings.push(...metadataResult.warnings);
   
   // 7. Check examples directory exists
   const schemaDir = path.dirname(schemaPath);
@@ -656,49 +829,53 @@ function validateExamples() {
   };
 }
 
-// Main CLI logic
-const args = process.argv.slice(2);
+if (require.main === module) {
+  const args = process.argv.slice(2);
 
-if (args.includes('--all')) {
-  const result = validateAllSchemas();
-  const failed = result.totalSchemas - result.validSchemas;
-  process.exit(failed > 0 ? 1 : 0);
-}
-
-if (args.includes('--check-naming')) {
-  const result = checkNamingConventions();
-  process.exit(result.violations.length > 0 ? 1 : 0);
-}
-
-if (args.includes('--validate-examples')) {
-  const result = validateExamples();
-  process.exit(result.invalidExamples.length > 0 ? 1 : 0);
-}
-
-if (args.length === 1 && !args[0].startsWith('--')) {
-  const schemaPath = path.resolve(args[0]);
-  
-  if (!fileExists(schemaPath)) {
-    console.log(`❌ File not found: ${schemaPath}`);
-    process.exit(1);
+  if (args.includes('--all')) {
+    const result = validateAllSchemas();
+    const failed = result.totalSchemas - result.validSchemas;
+    process.exit(failed > 0 ? 1 : 0);
   }
-  
-  const result = validateSchema(schemaPath);
-  process.exit(result.valid ? 0 : 1);
+
+  if (args.includes('--check-naming')) {
+    const result = checkNamingConventions();
+    process.exit(result.violations.length > 0 ? 1 : 0);
+  }
+
+  if (args.includes('--validate-examples')) {
+    const result = validateExamples();
+    process.exit(result.invalidExamples.length > 0 ? 1 : 0);
+  }
+
+  if (args.length === 1 && !args[0].startsWith('--')) {
+    const schemaPath = path.resolve(args[0]);
+
+    if (!fileExists(schemaPath)) {
+      console.log(`❌ File not found: ${schemaPath}`);
+      process.exit(1);
+    }
+
+    const result = validateSchema(schemaPath);
+    process.exit(result.valid ? 0 : 1);
+  }
+
+  console.log('');
+  console.log('📋 Event Registry Schema Validator');
+  console.log('');
+  console.log('Usage:');
+  console.log('  node validate-schema.js <path-to-schema.json>  Validate a single schema');
+  console.log('  node validate-schema.js --all                  Validate all schemas');
+  console.log('  node validate-schema.js --check-naming         Check naming conventions');
+  console.log('  node validate-schema.js --validate-examples    Validate example payloads');
+  console.log('');
+  console.log('Examples:');
+  console.log('  node validate-schema.js events/orders/OrderCreated/v1/schema.json');
+  console.log('  node validate-schema.js --all');
+  console.log('');
+  process.exit(1);
 }
 
-// Show usage
-console.log('');
-console.log('📋 Event Registry Schema Validator');
-console.log('');
-console.log('Usage:');
-console.log('  node validate-schema.js <path-to-schema.json>  Validate a single schema');
-console.log('  node validate-schema.js --all                  Validate all schemas');
-console.log('  node validate-schema.js --check-naming         Check naming conventions');
-console.log('  node validate-schema.js --validate-examples    Validate example payloads');
-console.log('');
-console.log('Examples:');
-console.log('  node validate-schema.js events/orders/OrderCreated/v1/schema.json');
-console.log('  node validate-schema.js --all');
-console.log('');
-process.exit(1);
+module.exports = {
+  validateSchema
+};

@@ -26,10 +26,16 @@ try
     await busControl.Publish(v1);
     await busControl.Publish(v2);
     await WaitUntilAsync(() =>
-        v1Only.OrderIds.Contains(v1.OrderId)
-        && !v1Only.OrderIds.Contains(v2.OrderId)
-        && multi.SawV1(v1.OrderId)
-        && multi.SawV2(v2.OrderId));
+    {
+        if (v1Only.OrderIds.Contains(v2.OrderId))
+        {
+            return true;
+        }
+
+        return v1Only.OrderIds.Contains(v1.OrderId)
+            && multi.SawV1(v1.OrderId)
+            && multi.SawV2(v2.OrderId);
+    });
 }
 finally
 {

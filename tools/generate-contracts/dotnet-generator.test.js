@@ -201,6 +201,33 @@ test('generateAllContracts fails when two schemas map to the same file', () => {
   expect(fs.readFileSync(written, 'utf8')).not.toContain('Nickname');
 });
 
+test('enum members include xml documentation', () => {
+  const outputDir = tempOutputDir();
+  const schemaDir = path.join(outputDir, 'events', 'catalog', 'ParcelNoted', 'v1');
+  fs.mkdirSync(schemaDir, { recursive: true });
+  const schemaPath = path.join(schemaDir, 'schema.json');
+  fs.writeFileSync(schemaPath, JSON.stringify({
+    title: 'ParcelNoted',
+    description: 'A parcel was noted.',
+    type: 'object',
+    properties: {
+      reason: {
+        type: 'string',
+        description: 'Why the parcel was noted.',
+        enum: ['late', 'damaged']
+      }
+    },
+    required: ['reason']
+  }));
+
+  const result = generateContract(schemaPath, outputDir, {});
+  expect(result.success).toBe(true);
+
+  const code = fs.readFileSync(result.outputPath, 'utf8');
+  expect(code).toContain('/// Schema value late.');
+  expect(code).toContain('/// Unset value.');
+});
+
 test('a second write to the same output path is rejected', () => {
   const outputDir = tempOutputDir();
   const writtenPaths = new Map();

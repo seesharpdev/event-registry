@@ -3,6 +3,7 @@
 [![Schema Validation](https://github.com/seesharpdev/event-registry/actions/workflows/schema-validation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/schema-validation.yml)
 [![Compatibility Check](https://github.com/seesharpdev/event-registry/actions/workflows/compatibility-check.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/compatibility-check.yml)
 [![Generate Contracts](https://github.com/seesharpdev/event-registry/actions/workflows/contract-generation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/contract-generation.yml)
+[![Generate Consumers](https://github.com/seesharpdev/event-registry/actions/workflows/consumer-generation.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/consumer-generation.yml)
 [![Content check](https://github.com/seesharpdev/event-registry/actions/workflows/content-check.yml/badge.svg?branch=main)](https://github.com/seesharpdev/event-registry/actions/workflows/content-check.yml)
 
 Schema-first event contracts for message-driven .NET systems. JSON Schemas live in Git, CI checks that they stay valid and compatible, and a generator turns them into C# records for MassTransit.
@@ -118,7 +119,7 @@ flowchart TD
   contracts --> sample
 ```
 
-[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, then tests the MassTransit sample. Consumer scaffolding is `npm run generate-consumers`.
+[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, then tests the MassTransit sample. [consumer-generation.yml](.github/workflows/consumer-generation.yml) generates the consumer projects and builds them. The same scaffolding is `npm run generate-consumers`.
 
 This repository does not provision a broker or generate infrastructure.
 
@@ -131,7 +132,7 @@ event-registry/
 ├── conventions/            # naming, versioning, schema rules, governance
 ├── tools/                  # Node validation, compatibility, generators
 ├── samples/masstransit/    # .NET 10 MassTransit sample and tests
-├── .github/workflows/      # the four workflows badged above
+├── .github/workflows/      # the workflows badged above
 └── docs/                   # design notes
 ```
 
