@@ -1,0 +1,17 @@
+# Event registry ownership. See conventions/governance.md, "CODEOWNERS Configuration".
+# The last matching pattern wins, so keep the catch-all first.
+# `node tools/validate-schema.js --check-services` fails when an events/{domain}/
+# folder has no entry below.
+
+* @seesharpdev
+
+# Domain folders
+/events/billing/ @seesharpdev
+/events/orders/ @seesharpdev
+/events/shipping/ @seesharpdev
+/events/test/ @seesharpdev
+
+# Conventions, the services list, tools and workflows
+/conventions/ @seesharpdev
+/tools/ @seesharpdev
+/.github/ @seesharpdev

@@ -1,0 +1,32 @@
+{
+  "services": [
+    {
+      "name": "accounting-service",
+      "description": "Consumes billing events for the accounting records."
+    },
+    {
+      "name": "analytics-service",
+      "description": "Consumes events from every domain for reporting."
+    },
+    {
+      "name": "billing-service",
+      "description": "Produces invoice events and reacts to order events."
+    },
+    {
+      "name": "inventory-service",
+      "description": "Consumes order cancellation events."
+    },
+    {
+      "name": "notification-service",
+      "description": "Consumes invoice, shipment and order events."
+    },
+    {
+      "name": "orders-service",
+      "description": "Produces order events and reacts to shipping events."
+    },
+    {
+      "name": "shipping-service",
+      "description": "Produces shipment events and reacts to order events."
+    }
+  ]
+}

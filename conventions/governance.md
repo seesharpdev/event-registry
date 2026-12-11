@@ -27,7 +27,7 @@ orders/ → Orders team (orders-service)
 billing/ → Billing team (billing-service)
 shipping/ → Logistics team (shipping-service)
 inventory/ → Inventory team (inventory-service)
-customer-service/ → Support team (support-service)
+customer-support/ → Support team (support-service)
 ```
 
 ### Event Ownership
@@ -45,6 +45,26 @@ Each event has a single **producer service** (defined in metadata.json):
 - Emit events that match the registered schema
 - Notify consumers before deprecating events
 - Coordinate version migrations
+
+### Services List
+
+`conventions/services.json` names every service once. A `metadata.json` `owner` or `consumers` entry refers to a real service when it is in that list and follows the service naming rule in [naming.md](naming.md#service-names) (lowercase kebab-case ending in `-service`).
+
+```json
+{ "services": [ { "name": "orders-service", "description": "Produces order events and reacts to shipping events." } ] }
+```
+
+- To use a new service in metadata, add it to the list in the same PR.
+- A service is not tied to one domain. One service can own events in several domains, so the check does not compare `owner` with `domain`.
+- `events/test` (`test-service`) is an intentional negative fixture and is not listed.
+
+CI checks the list in two places:
+- `node tools/validate-schema.js --all` fails an event whose `owner` or a `consumers` entry is not in the list or breaks the naming rule. The error names the `metadata.json` file and the entry.
+- `node tools/validate-schema.js --check-services` checks the list itself (each service named once, valid names) and the CODEOWNERS coverage described below.
+
+If the list is missing or broken, `--all` reports that once and fails, and does not repeat it for every event. `--check-services` names the bad entry.
+
+Both run in the Schema Validation workflow, under its existing path filter, which includes `conventions/services.json` and `.github/CODEOWNERS`. `--check-services` runs first, so a broken list is named before the other steps. The workflow is not a required status check, so a failure is visible on the PR and does not block the merge.
 
 ## Change Approval Process
 
@@ -155,6 +175,8 @@ Schema validation reads `deprecatedAt` and `sunsetDate` when they are present. B
 - ✅ Backward compatibility (for updates to same version)
 - ✅ No duplicate event names within domain
 - ✅ Sunset and retired events do not list consumers, and a past sunset date is retired
+- ✅ Every metadata owner and consumer is in `conventions/services.json`
+- ✅ Every `events/{domain}/` folder has a CODEOWNERS entry
 
 ### Human Review (Domain Owner)
 - ✅ Event name accurately describes the business event
@@ -166,22 +188,28 @@ Schema validation reads `deprecatedAt` and `sunsetDate` when they are present. B
 
 ## CODEOWNERS Configuration
 
-Use GitHub/GitLab CODEOWNERS to enforce domain ownership:
+`.github/CODEOWNERS` assigns an owner to each domain folder under `events/`, and to `conventions/`, `tools/` and `.github/` (which includes the workflows):
 
 ```
 # Event registry governance
 # The maintainer reviews changes.
 
+* @seesharpdev
+
 /events/orders/ @seesharpdev
 /events/billing/ @seesharpdev
 /events/shipping/ @seesharpdev
-/events/inventory/ @seesharpdev
+/events/test/ @seesharpdev
 
 # Conventions and tools require maintainer approval
 /conventions/ @seesharpdev
 /tools/ @seesharpdev
-/.github/workflows/ @seesharpdev
+/.github/ @seesharpdev
 ```
+
+When you add a new domain folder under `events/`, add its `/events/{domain}/` line in the same PR. `node tools/validate-schema.js --check-services` reads the domains from the folder structure and fails when one has no entry. A catch-all `*` line does not count.
+
+CODEOWNERS only routes review requests and documents ownership. The `main` ruleset does not require code-owner review. With a single maintainer, that requirement would only force a self-bypass.
 
 ## PR Requirements
 
@@ -361,7 +389,7 @@ Track and review quarterly:
 
 ### Access Control
 - All changes via PR (no direct commits to main)
-- CODEOWNERS enforces domain ownership
+- CODEOWNERS records domain ownership and routes review requests (it does not block merges, see "CODEOWNERS Configuration")
 - CI runs on all PRs (no bypass)
 - Audit trail via Git history
 

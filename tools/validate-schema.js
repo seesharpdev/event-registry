@@ -12,6 +12,7 @@
  *   node validate-schema.js --all
  *   node validate-schema.js --check-naming
  *   node validate-schema.js --validate-examples
+ *   node validate-schema.js --check-services
  */
 
 const fs = require('fs');
@@ -25,9 +26,16 @@ const {
   isCamelCase,
   isLowercase,
   isPastTense,
+  isValidServiceName,
   isValidVersionFolder,
   parseEventPath,
   eventsDirectory,
+  repositoryRoot,
+  registryRootForSchema,
+  loadServices,
+  listEventDomains,
+  parseCodeowners,
+  ruleCoversDomain,
   findAllSchemas,
   findJsonFiles
 } = require('./validate-schema-helpers');
@@ -304,11 +312,87 @@ function checkEventLifecycle(metadata) {
 }
 
 /**
+ * One service reference (the owner, or one consumer) against the services list.
+ * @param {string} label  For example `owner` or `consumers[1]`
+ * @param {unknown} value
+ * @param {Set<string>} known
+ * @param {string} where  Repo-relative path of the metadata.json file
+ * @returns {string|null}
+ */
+function checkServiceReference(label, value, known, where) {
+  if (typeof value !== 'string') {
+    return `${where}: ${label} must be a string service name`;
+  }
+
+  if (!isValidServiceName(value)) {
+    return `${where}: ${label} "${value}" must be lowercase kebab-case ending in -service `
+      + '(see conventions/naming.md)';
+  }
+
+  if (!known.has(value)) {
+    return `${where}: ${label} "${value}" is not in conventions/services.json. `
+      + 'Add the service to the list or correct the name.';
+  }
+
+  return null;
+}
+
+/**
+ * The owner and every consumer must be a known service.
+ * A broken services list is reported once, not once per event. A caller that
+ * validates many events loads the list itself, reports its problems, and passes it
+ * in as options.services. Then each event skips the check. Without options.services
+ * the list is loaded here and a problem with it is reported as an error on this event.
+ * @param {object} metadata
+ * @param {string} metadataPath
+ * @param {{ services?: ReturnType<typeof loadServices> }} [options]
+ * @returns {string[]}
+ */
+function checkServiceReferences(metadata, metadataPath, options = {}) {
+  const root = registryRootForSchema(metadataPath);
+  const where = path.relative(root, metadataPath).replace(/\\/g, '/');
+  const services = options.services || loadServices(root);
+
+  if (services.errors.length > 0) {
+    if (options.services) {
+      return [];
+    }
+
+    return [
+      `${where}: cannot check owner and consumers because ${services.errors[0]}. `
+      + 'Run "node tools/validate-schema.js --check-services".'
+    ];
+  }
+
+  const errors = [];
+
+  // A missing owner is already reported by the required-fields check.
+  if ('owner' in metadata) {
+    const error = checkServiceReference('owner', metadata.owner, services.names, where);
+    if (error) {
+      errors.push(error);
+    }
+  }
+
+  if (Array.isArray(metadata.consumers)) {
+    metadata.consumers.forEach((consumer, index) => {
+      const error = checkServiceReference(`consumers[${index}]`, consumer, services.names, where);
+      if (error) {
+        errors.push(error);
+      }
+    });
+  }
+
+  return errors;
+}
+
+/**
  * Validate metadata.json file
  * @param {string} schemaPath
+ * @param {{ services?: ReturnType<typeof loadServices> }} [options]
  * @returns {{ errors: string[], warnings: string[] }}
  */
-function validateMetadata(schemaPath) {
+function validateMetadata(schemaPath, options = {}) {
   const errors = [];
   const warnings = [];
   const schemaDir = path.dirname(schemaPath);
@@ -346,6 +430,8 @@ function validateMetadata(schemaPath) {
       errors.push('metadata.json consumers must be an array');
     }
 
+    errors.push(...checkServiceReferences(metadata, metadataPath, options));
+
     const lifecycle = checkEventLifecycle(metadata);
     errors.push(...lifecycle.errors);
     warnings.push(...lifecycle.warnings);
@@ -382,8 +468,11 @@ function validateMetadata(schemaPath) {
 
 /**
  * Validate a single schema file
+ * @param {string} schemaPath
+ * @param {{ services?: ReturnType<typeof loadServices> }} [options] A services list the
+ *   caller already loaded and reported on. See checkServiceReferences.
  */
-function validateSchema(schemaPath) {
+function validateSchema(schemaPath, options = {}) {
   console.log(`\n📄 Validating schema: ${schemaPath}`);
   
   const errors = [];
@@ -452,7 +541,7 @@ function validateSchema(schemaPath) {
   warnings.push(...warnAboutCorrelationId(schema));
   
   // 6. Validate metadata.json
-  const metadataResult = validateMetadata(schemaPath);
+  const metadataResult = validateMetadata(schemaPath, options);
   errors.push(...metadataResult.errors);
   warnings.push(...metadataResult.warnings);
   
@@ -505,6 +594,7 @@ function validateAllSchemas() {
     return {
       totalSchemas: 0,
       validSchemas: 0,
+      servicesErrors: [],
       errors: []
     };
   }
@@ -516,17 +606,28 @@ function validateAllSchemas() {
     return {
       totalSchemas: 0,
       validSchemas: 0,
+      servicesErrors: [],
       errors: []
     };
   }
   
   console.log(`Found ${allSchemas.length} schema(s)\n`);
+
+  // Load the services list once. A broken list is reported here, once, and each
+  // event skips the owner and consumer check instead of repeating the same error.
+  const services = loadServices(repositoryRoot());
+  const servicesErrors = services.errors;
+  if (servicesErrors.length > 0) {
+    console.log('❌ The services list is broken, so owners and consumers were not checked:');
+    servicesErrors.forEach(e => console.log(`   - ${e}`));
+    console.log('   Run "node tools/validate-schema.js --check-services" for the full check.\n');
+  }
   
   const results = [];
   let validCount = 0;
   
   for (const schemaPath of allSchemas) {
-    const result = validateSchema(schemaPath);
+    const result = validateSchema(schemaPath, { services });
     results.push({
       file: schemaPath,
       valid: result.valid,
@@ -546,6 +647,9 @@ function validateAllSchemas() {
   console.log(`Total schemas: ${allSchemas.length}`);
   console.log(`Valid: ${validCount} ✅`);
   console.log(`Failed: ${allSchemas.length - validCount} ❌`);
+  if (servicesErrors.length > 0) {
+    console.log(`Services list: ${servicesErrors.length} problem(s) ❌`);
+  }
   
   if (validCount < allSchemas.length) {
     console.log('\n❌ Failed schemas:');
@@ -566,6 +670,7 @@ function validateAllSchemas() {
   return {
     totalSchemas: allSchemas.length,
     validSchemas: validCount,
+    servicesErrors,
     errors: results.filter(r => !r.valid)
   };
 }
@@ -829,13 +934,60 @@ function validateExamples() {
   };
 }
 
+/**
+ * Check the services list itself, and that every events/{domain}/ folder has a
+ * CODEOWNERS entry. Domains come from the folder structure, not from a fixed list.
+ * @param {string} [root]
+ * @returns {{ errors: string[] }}
+ */
+function checkServices(root = repositoryRoot()) {
+  console.log('🔍 Checking services list and CODEOWNERS...\n');
+
+  const errors = [];
+
+  const services = loadServices(root);
+  errors.push(...services.errors);
+
+  const codeownersPath = path.join(root, '.github', 'CODEOWNERS');
+  const domains = listEventDomains(root);
+
+  if (!fileExists(codeownersPath)) {
+    errors.push('.github/CODEOWNERS is missing');
+  } else {
+    const rules = parseCodeowners(fs.readFileSync(codeownersPath, 'utf8'));
+
+    for (const domain of domains) {
+      if (!rules.some(rule => ruleCoversDomain(rule, domain))) {
+        errors.push(
+          `.github/CODEOWNERS has no owner for events/${domain}/. `
+          + `Add a line such as "/events/${domain}/ @owner".`
+        );
+      }
+    }
+  }
+
+  if (errors.length === 0) {
+    console.log(`✅ ${services.names.size} service(s) listed and ${domains.length} domain folder(s) covered by CODEOWNERS`);
+  } else {
+    console.log(`❌ Found ${errors.length} problem(s):\n`);
+    errors.forEach(e => console.log(`   - ${e}`));
+  }
+
+  return { errors };
+}
+
 if (require.main === module) {
   const args = process.argv.slice(2);
+
+  if (args.includes('--check-services')) {
+    const result = checkServices();
+    process.exit(result.errors.length > 0 ? 1 : 0);
+  }
 
   if (args.includes('--all')) {
     const result = validateAllSchemas();
     const failed = result.totalSchemas - result.validSchemas;
-    process.exit(failed > 0 ? 1 : 0);
+    process.exit(failed > 0 || result.servicesErrors.length > 0 ? 1 : 0);
   }
 
   if (args.includes('--check-naming')) {
@@ -868,6 +1020,7 @@ if (require.main === module) {
   console.log('  node validate-schema.js --all                  Validate all schemas');
   console.log('  node validate-schema.js --check-naming         Check naming conventions');
   console.log('  node validate-schema.js --validate-examples    Validate example payloads');
+  console.log('  node validate-schema.js --check-services       Check the services list and CODEOWNERS');
   console.log('');
   console.log('Examples:');
   console.log('  node validate-schema.js events/orders/OrderCreated/v1/schema.json');
@@ -877,5 +1030,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  validateSchema
+  validateSchema,
+  validateAllSchemas,
+  checkServices
 };
