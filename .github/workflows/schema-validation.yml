@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'events/**'
+      - 'envelope/**'
       - 'conventions/services.json'
       - 'tools/**'
       - '.node-version'
@@ -16,6 +17,7 @@ on:
       - main
     paths:
       - 'events/**'
+      - 'envelope/**'
       - 'conventions/services.json'
       - 'tools/**'
       - '.node-version'
@@ -69,6 +71,12 @@ jobs:
       - name: Validate examples against schemas
         run: |
           node tools/validate-schema.js --validate-examples
+
+      # Each example, wrapped in the CloudEvents envelope, must validate against
+      # envelope/v1/envelope.schema.json. type must match the folder and source the owner.
+      - name: Validate event envelopes
+        run: |
+          node tools/validate-envelope.js --all
       
       - name: Check required files
         run: |

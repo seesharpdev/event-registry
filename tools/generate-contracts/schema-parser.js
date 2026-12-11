@@ -12,6 +12,7 @@ const {
   extractEnum
 } = require('./type-mapper');
 const { DEFAULT_NAMESPACE } = require('./defaults');
+const { eventTypeFor } = require('../validate-schema-helpers');
 
 /**
  * Parse JSON Schema into a contract definition ready for templating
@@ -171,6 +172,8 @@ function parseSchema(schema, domain, options = {}) {
     className: className,
     domain: domain,
     version: version,
+    // CloudEvents type, for example orders.OrderCreated.v1. Same as the routing key.
+    eventType: eventTypeFor({ domain, eventName: schema.title, version }),
     description: schema.description || '',
     properties: properties,
     nestedClasses: nestedClasses,

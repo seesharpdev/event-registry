@@ -24,6 +24,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../../envelope/v1/envelope.schema.json">
+      <LogicalName>envelope-schema.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\EventRegistry.Sample\EventRegistry.Sample.csproj" />
     <ProjectReference Include="../../../generated/dotnet/EventContracts/EventContracts.csproj"
                       Condition="'$(UseLocalContracts)' == 'true'" />

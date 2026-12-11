@@ -11,7 +11,8 @@
 /events/shipping/ @seesharpdev
 /events/test/ @seesharpdev
 
-# Conventions, the services list, tools and workflows
+# Conventions, the envelope schema, the services list, tools and workflows
 /conventions/ @seesharpdev
+/envelope/ @seesharpdev
 /tools/ @seesharpdev
 /.github/ @seesharpdev

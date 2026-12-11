@@ -28,6 +28,7 @@ namespace {{namespace}};
 /// <param name="{{name}}">{{description}}</param>
 {{/each}}
 {{/if}}
+[EventType("{{eventType}}")]
 public record {{className}}(
 {{#each properties}}
     {{{type}}} {{name}}{{#unless @last}},{{/unless}}

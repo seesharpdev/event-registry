@@ -66,6 +66,12 @@ Then run the validation scripts above. A worked example is [events/orders/OrderC
 
 Versions are folders (`v1`, `v2`). Additive changes stay in the same version. Breaking changes get a new folder. Published schemas on `main` stay as they were merged. See [conventions/versioning.md](conventions/versioning.md) and [conventions/governance.md](conventions/governance.md).
 
+## Event envelope
+
+Every event carries the CloudEvents 1.0 attributes (`id`, `source`, `type`, `time`, `correlationid`, `traceparent`) as message headers on MassTransit's own envelope. The event payload is the message, so event schemas stay as they are. `type` is `{domain}.{EventName}.{version}`, for example `orders.OrderCreated.v1`, the same as the routing key. `source` is `/services/{owner}`. The generated contracts carry their `type` as `[EventType("orders.OrderCreated.v1")]`, and the MassTransit sample stamps and reads the headers.
+
+`envelope/v1/envelope.schema.json` describes the same attributes as one JSON document, for docs and catalog examples. `npm run validate-envelope` wraps every example in it and checks `type`, `source` and `data`. See [conventions/envelope.md](conventions/envelope.md).
+
 ## Generate contracts
 
 The generator reads every production schema and writes a `net10.0` project. The default namespace and package id are `EventContracts`. Each schema version is its own namespace (for example `EventContracts.Orders.V1` and `EventContracts.Orders.V2`). The project file is `{output}/EventContracts/EventContracts.csproj`.
@@ -90,7 +96,7 @@ That writes MassTransit `IConsumer<T>` classes under `generated/{service}/`. It 
 
 ## Sample
 
-`samples/masstransit/` is a `net10.0` library, console, and xunit project. It sets `UseLocalContracts` so it compiles against `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness. The console does the same and prints which consumer received which version. No broker is required.
+`samples/masstransit/` is a `net10.0` library, console, and xunit project. It sets `UseLocalContracts` so it compiles against `generated/dotnet/EventContracts`, the same project `npm run generate` writes. The tests deserialize the OrderCreated sample payloads and publish them through MassTransit's in-memory harness, and check the CloudEvents headers on what the consumers receive. The console does the same and prints which consumer received which version and which `type` and `source` came with it. No broker is required.
 
 Generate the contracts first. They are gitignored.
 
@@ -138,7 +144,7 @@ flowchart TD
   contracts --> sample
 ```
 
-[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, tests the MassTransit sample, and on `main` publishes the package. [consumer-generation.yml](.github/workflows/consumer-generation.yml) packs a local feed and builds the generated consumer projects against it. The same scaffolding is `npm run generate-consumers`.
+[schema-validation.yml](.github/workflows/schema-validation.yml) runs the three validate scripts and the envelope check. [compatibility-check.yml](.github/workflows/compatibility-check.yml) runs the compatibility check. [contract-generation.yml](.github/workflows/contract-generation.yml) generates and packs the EventContracts project, tests the MassTransit sample, and on `main` publishes the package. [consumer-generation.yml](.github/workflows/consumer-generation.yml) packs a local feed and builds the generated consumer projects against it. The same scaffolding is `npm run generate-consumers`.
 
 This repository does not provision a broker or generate infrastructure.
 
@@ -148,7 +154,8 @@ This repository does not provision a broker or generate infrastructure.
 event-registry/
 ├── package.json            # npm scripts, run from this directory
 ├── events/                 # schema.json, metadata.json, examples/
-├── conventions/            # naming, versioning, schema rules, governance
+├── conventions/            # naming, versioning, schema rules, governance, envelope
+├── envelope/               # JSON Schema of the structured CloudEvents envelope
 ├── tools/                  # Node validation, compatibility, generators
 ├── samples/masstransit/    # .NET 10 MassTransit sample and tests
 ├── .github/workflows/      # the workflows badged above
@@ -194,6 +201,7 @@ Parked, not part of the current tools:
 - [conventions/versioning.md](conventions/versioning.md)
 - [conventions/schema-guidelines.md](conventions/schema-guidelines.md)
 - [conventions/governance.md](conventions/governance.md)
+- [conventions/envelope.md](conventions/envelope.md)
 - [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md)
 - [docs/PRESENTATION.md](docs/PRESENTATION.md)
 

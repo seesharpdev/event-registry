@@ -141,6 +141,7 @@ events/orders/OrderCreated/v1.0/
 ### Routing Keys
 - **Format**: `{domain}.{EventName}.{version}`
 - **Examples**: `orders.OrderCreated.v1`, `billing.InvoiceIssued.v1`
+- The routing key is also the CloudEvents `type` of the event. See [envelope.md](envelope.md).
 
 ## Constants and Enums
 

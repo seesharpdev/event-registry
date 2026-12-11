@@ -1,0 +1,53 @@
+namespace {{namespace}};
+
+/// <summary>
+/// Message header names for the CloudEvents attributes of an event.
+/// The attributes travel as headers next to the event payload, on MassTransit's own envelope.
+/// They use the <c>cloudEvents_</c> prefix of the CloudEvents AMQP binding, but they are not a
+/// binary-mode message: the AMQP <c>content-type</c> stays MassTransit's, and
+/// <c>datacontenttype</c> is sent as a header.
+/// </summary>
+public static class CloudEventsHeaders
+{
+    /// <summary>Prefix of every CloudEvents header.</summary>
+    public const string Prefix = "cloudEvents_";
+
+    /// <summary>The only supported value of <see cref="SpecVersion"/>.</summary>
+    public const string SpecVersionValue = "1.0";
+
+    /// <summary>The only supported value of <see cref="DataContentType"/>.</summary>
+    public const string DataContentTypeValue = "application/json";
+
+    /// <summary>CloudEvents specification version. Always <see cref="SpecVersionValue"/>.</summary>
+    public const string SpecVersion = Prefix + "specversion";
+
+    /// <summary>Unique message id. Maps to the MassTransit MessageId.</summary>
+    public const string Id = Prefix + "id";
+
+    /// <summary>The producing service, as <c>/services/{owner}</c>.</summary>
+    public const string Source = Prefix + "source";
+
+    /// <summary>Domain, event name and version, for example <c>orders.OrderCreated.v1</c>.</summary>
+    public const string Type = Prefix + "type";
+
+    /// <summary>When the message was published, in RFC 3339.</summary>
+    public const string Time = Prefix + "time";
+
+    /// <summary>Media type of the body. Always <see cref="DataContentTypeValue"/>.</summary>
+    public const string DataContentType = Prefix + "datacontenttype";
+
+    /// <summary>Optional location of the registry schema of the body.</summary>
+    public const string DataSchema = Prefix + "dataschema";
+
+    /// <summary>Optional identifier of the entity the event is about.</summary>
+    public const string Subject = Prefix + "subject";
+
+    /// <summary>Extension. Identifies the whole flow across services. Maps to the MassTransit ConversationId.</summary>
+    public const string CorrelationId = Prefix + "correlationid";
+
+    /// <summary>Extension. W3C Trace Context <c>traceparent</c>, for distributed tracing.</summary>
+    public const string TraceParent = Prefix + "traceparent";
+
+    /// <summary>Extension. W3C Trace Context <c>tracestate</c>.</summary>
+    public const string TraceState = Prefix + "tracestate";
+}

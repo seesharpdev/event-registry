@@ -30,6 +30,16 @@ var orderCreated = new OrderCreated(
 );
 ```
 
+## CloudEvents type and headers
+
+Every contract carries the CloudEvents `type` of its registry folder, the same string as the routing key:
+
+```csharp
+EventTypeAttribute.Of<EventContracts.Orders.V1.OrderCreated>(); // "orders.OrderCreated.v1"
+```
+
+`CloudEventsHeaders` holds the header names (`cloudEvents_type`, `cloudEvents_correlationid`, ...) for publishers and consumers. `EventEnvelope<T>` is the structured JSON form, for tests, HTTP and docs. On the wire the attributes are message headers next to the payload, on MassTransit's own envelope. See `conventions/envelope.md` in the registry.
+
 ## Event Domains
 
 - **Orders** - Order lifecycle events (OrderCreated, OrderCancelled)

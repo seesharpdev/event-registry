@@ -148,33 +148,21 @@ function detectAntiPatterns(schema) {
 }
 
 /**
- * correlationId is recommended so a trace can cross service boundaries.
- * Integer and non-uuid string ids are already reported by detectAntiPatterns.
+ * The envelope carries the correlation id (the correlationid attribute), so a payload
+ * correlationId would repeat it. This is a warning: the schema still validates.
+ * Envelope problems are reported by tools/validate-envelope.js.
  * @param {object} schema
  * @returns {string[]}
  */
-function warnAboutCorrelationId(schema) {
-  const warnings = [];
-  const property = schema.properties && schema.properties.correlationId;
-
-  if (!property) {
-    warnings.push(
-      'Missing correlationId. Add a string property with format "uuid" '
-      + '(see conventions/schema-guidelines.md).'
-    );
-    return warnings;
+function warnAboutPayloadCorrelationId(schema) {
+  if (schema.properties && schema.properties.correlationId) {
+    return [
+      'correlationId is carried by the envelope (the correlationid attribute). '
+      + 'Remove it from the payload (see conventions/envelope.md).'
+    ];
   }
 
-  const reportedAsId = property.type === 'integer'
-    || (property.type === 'string' && property.format !== 'uuid');
-  if (property.type === 'string' && property.format === 'uuid') {
-    return warnings;
-  }
-  if (!reportedAsId) {
-    warnings.push('correlationId should be a string with format "uuid".');
-  }
-
-  return warnings;
+  return [];
 }
 
 /**
@@ -538,7 +526,7 @@ function validateSchema(schemaPath, options = {}) {
   // 5. Check for anti-patterns
   const antiPatternWarnings = detectAntiPatterns(schema);
   warnings.push(...antiPatternWarnings);
-  warnings.push(...warnAboutCorrelationId(schema));
+  warnings.push(...warnAboutPayloadCorrelationId(schema));
   
   // 6. Validate metadata.json
   const metadataResult = validateMetadata(schemaPath, options);

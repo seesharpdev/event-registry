@@ -163,7 +163,7 @@ Schema validation reads `deprecatedAt` and `sunsetDate` when they are present. B
 - A `sunset` or `retired` event that still lists consumers fails validation. The consumer generator does not scaffold those versions.
 - A `sunsetDate` that is already past fails validation until `status` is `retired` and `consumers` is empty.
 
-`correlationId` is recommended on the event schema. Validation warns when it is missing and still passes.
+Correlation and tracing travel in the CloudEvents envelope headers, not in the event schema. See [envelope.md](envelope.md). Validation warns when a payload defines `correlationId`, and still passes. `node tools/validate-envelope.js --all` fails when an example does not validate as an envelope, when `type` does not match the folder, or when the owner behind `source` is not a listed service.
 
 ## Review Requirements
 
@@ -177,6 +177,7 @@ Schema validation reads `deprecatedAt` and `sunsetDate` when they are present. B
 - ✅ Sunset and retired events do not list consumers, and a past sunset date is retired
 - ✅ Every metadata owner and consumer is in `conventions/services.json`
 - ✅ Every `events/{domain}/` folder has a CODEOWNERS entry
+- ✅ Every example validates as a CloudEvents envelope, with `type` matching the folder and `source` the owner
 
 ### Human Review (Domain Owner)
 - ✅ Event name accurately describes the business event

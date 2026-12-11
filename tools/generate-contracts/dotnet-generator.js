@@ -14,8 +14,13 @@ const fs = require('fs');
 const path = require('path');
 const { loadJsonFile, findAllSchemas, parseEventPath, eventsDirectory } = require('../validate-schema-helpers');
 const { parseSchema, validateSchema } = require('./schema-parser');
-const { initializeTemplates, generateRecord, generateCsproj } = require('./template-engine');
-const { resolvePackageId } = require('./defaults');
+const {
+  initializeTemplates,
+  generateRecord,
+  generateSupportFiles,
+  generateCsproj
+} = require('./template-engine');
+const { resolvePackageId, DEFAULT_NAMESPACE } = require('./defaults');
 const { releasedPackageVersion } = require('./resolve-package-version');
 const { toCSharpDomainName, toCSharpVersionSegment } = require('./type-mapper');
 
@@ -229,6 +234,13 @@ function generateAllContracts(outputDir, options = {}) {
   
   fs.writeFileSync(csprojPath, csprojContent, 'utf8');
   console.log(`   ✅ Generated: ${path.relative(process.cwd(), csprojPath)}`);
+
+  // Shared CloudEvents types the contracts reference ([EventType], header names, envelope)
+  for (const { fileName, content } of generateSupportFiles(options.namespace || DEFAULT_NAMESPACE)) {
+    const supportPath = path.join(projectDir, fileName);
+    fs.writeFileSync(supportPath, content, 'utf8');
+    console.log(`   ✅ Generated: ${path.relative(process.cwd(), supportPath)}`);
+  }
   
   // Copy package README
   const packageReadmeSrc = path.join(__dirname, 'templates', 'package-readme.md');

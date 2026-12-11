@@ -71,6 +71,29 @@ function isValidServiceName(name) {
 }
 
 /**
+ * CloudEvents `type` for one event version: {domain}.{EventName}.{version}.
+ * The same string is the routing key (see conventions/naming.md and conventions/envelope.md).
+ */
+const EVENT_TYPE_PATTERN = /^[a-z][a-z0-9-]*\.[A-Z][A-Za-z0-9]*\.v[0-9]+$/;
+
+/**
+ * @param {{ domain: string, eventName: string, version: string }} event
+ * @returns {string} For example orders.OrderCreated.v1
+ */
+function eventTypeFor({ domain, eventName, version }) {
+  return `${domain}.${eventName}.${version}`;
+}
+
+/**
+ * CloudEvents `source` for the producing service: /services/{owner}.
+ * @param {string} owner A service name from conventions/services.json
+ * @returns {string}
+ */
+function eventSourceFor(owner) {
+  return `/services/${owner}`;
+}
+
+/**
  * Check if verb is in past tense (heuristic)
  */
 function isPastTense(verb) {
@@ -348,6 +371,9 @@ module.exports = {
   isLowercase,
   isPastTense,
   isValidServiceName,
+  EVENT_TYPE_PATTERN,
+  eventTypeFor,
+  eventSourceFor,
   isValidVersionFolder,
   parseEventPath,
   isExcludedFixture,

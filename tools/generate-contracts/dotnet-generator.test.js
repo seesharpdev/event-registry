@@ -244,3 +244,57 @@ test('a second write to the same output path is rejected', () => {
   expect(code).toContain(`namespace ${DEFAULT_NAMESPACE}.Orders.V1;`);
   expect(code).not.toContain('ShippingAddress');
 });
+
+test('every contract carries its CloudEvents type, taken from its folder', () => {
+  const outputDir = tempOutputDir();
+  const v1 = generateContract(orderCreatedV1, outputDir, {});
+  const v2 = generateContract(orderCreatedV2, outputDir, {});
+
+  const v1Code = fs.readFileSync(v1.outputPath, 'utf8');
+  const v2Code = fs.readFileSync(v2.outputPath, 'utf8');
+  expect(v1Code).toMatch(/\[EventType\("orders\.OrderCreated\.v1"\)\]\r?\npublic record OrderCreated\(/);
+  expect(v2Code).toMatch(/\[EventType\("orders\.OrderCreated\.v2"\)\]\r?\npublic record OrderCreated\(/);
+});
+
+test('the generated types are the same ones the envelope convention names', () => {
+  const outputDir = tempOutputDir();
+  const projectDir = path.join(outputDir, DEFAULT_NAMESPACE);
+
+  expect(generateAllContracts(outputDir, { build: false })).toBe(true);
+
+  const attribute = fs.readFileSync(path.join(projectDir, 'EventTypeAttribute.cs'), 'utf8');
+  const headers = fs.readFileSync(path.join(projectDir, 'CloudEventsHeaders.cs'), 'utf8');
+  const envelope = fs.readFileSync(path.join(projectDir, 'EventEnvelope.cs'), 'utf8');
+
+  for (const code of [attribute, headers, envelope]) {
+    expect(code).toContain(`namespace ${DEFAULT_NAMESPACE};`);
+  }
+  expect(headers).toContain('public const string Prefix = "cloudEvents_";');
+  expect(headers).toContain('CorrelationId = Prefix + "correlationid"');
+  expect(headers).toContain('TraceParent = Prefix + "traceparent"');
+  expect(envelope).toContain('[property: JsonPropertyName("specversion")]');
+  expect(envelope).toContain('[JsonPropertyName("correlationid")]');
+});
+
+test('a custom base namespace puts the shared types in that namespace', () => {
+  const outputDir = tempOutputDir();
+  const projectDir = path.join(outputDir, 'Acme.Events');
+
+  expect(generateAllContracts(outputDir, { namespace: 'Acme.Events', build: false })).toBe(true);
+
+  expect(fs.readFileSync(path.join(projectDir, 'EventTypeAttribute.cs'), 'utf8'))
+    .toContain('namespace Acme.Events;');
+  expect(fs.readFileSync(path.join(projectDir, 'Orders', 'V1', 'OrderCreated.cs'), 'utf8'))
+    .toContain('namespace Acme.Events.Orders.V1;');
+});
+
+test('the shared types survive regeneration', () => {
+  const outputDir = tempOutputDir();
+  const projectDir = path.join(outputDir, DEFAULT_NAMESPACE);
+
+  expect(generateAllContracts(outputDir, { build: false })).toBe(true);
+  fs.writeFileSync(path.join(projectDir, 'EventTypeAttribute.cs'), 'stale');
+  expect(generateAllContracts(outputDir, { build: false })).toBe(true);
+
+  expect(fs.readFileSync(path.join(projectDir, 'EventTypeAttribute.cs'), 'utf8')).toContain('class EventTypeAttribute');
+});

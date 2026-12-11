@@ -1,0 +1,31 @@
+using System.Reflection;
+
+namespace {{namespace}};
+
+/// <summary>
+/// The CloudEvents <c>type</c> of an event contract: <c>{domain}.{EventName}.{version}</c>,
+/// for example <c>orders.OrderCreated.v1</c>. It is the same string as the routing key.
+/// Every generated contract carries it, taken from its folder under <c>events/</c>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
+public sealed class EventTypeAttribute : Attribute
+{
+    /// <param name="value">The CloudEvents type, for example <c>orders.OrderCreated.v1</c>.</param>
+    public EventTypeAttribute(string value)
+    {
+        Value = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    /// <summary>The CloudEvents type.</summary>
+    public string Value { get; }
+
+    /// <summary>The CloudEvents type of a contract, or null when it is not a registry contract.</summary>
+    public static string? Of(Type contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.GetCustomAttribute<EventTypeAttribute>(inherit: false)?.Value;
+    }
+
+    /// <inheritdoc cref="Of(Type)"/>
+    public static string? Of<T>() => Of(typeof(T));
+}
