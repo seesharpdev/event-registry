@@ -9,6 +9,10 @@ on:
       - 'events/**'
       - 'tools/generate-catalog/**'
       - 'tools/validate-schema-helpers.js'
+      - 'tools/validate-envelope.js'
+      - 'tools/check-compatibility.js'
+      - 'tools/generate-contracts/**'
+      - 'envelope/**'
       - 'tools/package.json'
       - 'package.json'
       - '.node-version'
@@ -20,6 +24,10 @@ on:
       - 'events/**'
       - 'tools/generate-catalog/**'
       - 'tools/validate-schema-helpers.js'
+      - 'tools/validate-envelope.js'
+      - 'tools/check-compatibility.js'
+      - 'tools/generate-contracts/**'
+      - 'envelope/**'
       - 'tools/package.json'
       - 'package.json'
       - '.node-version'
@@ -58,7 +66,7 @@ jobs:
 
       - name: Test catalog
         working-directory: tools
-        run: npm test -- generate-catalog/catalog-generator.test.js
+        run: npm test -- generate-catalog
 
       - name: Generate catalog
         run: node tools/generate-catalog/catalog-generator.js --output generated/catalog

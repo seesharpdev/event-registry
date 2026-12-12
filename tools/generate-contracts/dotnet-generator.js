@@ -106,6 +106,22 @@ function contractOutputPath(projectDir, contract) {
 }
 
 /**
+ * The C# source for one schema, without writing it. generateContract and the event catalog
+ * share this, so a snippet on the catalog page is the code the package contains.
+ * @param {object} schema Parsed schema.json
+ * @param {string} domain
+ * @param {string} version Schema folder, for example v2
+ * @param {object} [options]
+ * @returns {{ contractDef: object, code: string }}
+ */
+function renderContract(schema, domain, version, options = {}) {
+  // eventVersion is the schema folder (v1, v2), not the NuGet package version on options.version.
+  const contractDef = parseSchema(schema, domain, { ...options, eventVersion: version });
+  const code = generateRecord(contractDef, initializeTemplates());
+  return { contractDef, code };
+}
+
+/**
  * Generate contract for a single event schema.
  * @param {string} schemaPath
  * @param {string} outputDir
@@ -129,13 +145,7 @@ function generateContract(schemaPath, outputDir, options = {}, writtenPaths = nu
     
     const { domain, version } = parseEventPath(schemaPath);
     
-    // Parse schema into contract definition. eventVersion is the schema folder
-    // (v1, v2), not the NuGet package version on options.version.
-    const contractDef = parseSchema(schema, domain, { ...options, eventVersion: version });
-    
-    // Generate C# code
-    const templates = initializeTemplates();
-    const csharpCode = generateRecord(contractDef, templates);
+    const { contractDef, code: csharpCode } = renderContract(schema, domain, version, options);
     
     // {package}/{Domain}/{Version}/{Event}.cs — version keeps v1 from being overwritten by v2
     const { projectDir: contractProjectDir } = resolveGenerationTarget(outputDir, options);
@@ -402,6 +412,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  renderContract,
   generateContract,
   generateAllContracts,
   contractOutputPath,
