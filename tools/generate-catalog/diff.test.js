@@ -120,6 +120,71 @@ test('a nested change next to classified compatible changes is still unknown', (
   expect(diff.compatible).toBeNull();
 });
 
+describe('an object with properties and an unsupported keyword', () => {
+  function flagged(extraProperties = {}) {
+    return {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        payment: {
+          type: 'object',
+          oneOf: [{ required: ['card'] }, { required: ['iban'] }],
+          properties: { card: { type: 'string' }, iban: { type: 'string' }, ...extraProperties }
+        }
+      },
+      required: ['id']
+    };
+  }
+
+  test('identical schemas have no changes, and are compatible', () => {
+    expect(diffSchemas(flagged(), flagged(), 'x')).toEqual({ compatible: true, changes: [] });
+  });
+
+  test('a child added to it is listed under its path, and the diff is unknown', () => {
+    const diff = diffSchemas(flagged(), flagged({ bic: { type: 'string' } }), 'x');
+
+    expect(diff.changes).toEqual([
+      { path: 'payment.bic', kind: 'added', details: ['optional'], breaking: null }
+    ]);
+    expect(diff.compatible).toBeNull();
+  });
+
+  test('a child changed in it is listed under its path', () => {
+    const next = flagged();
+    next.properties.payment.properties.card = { type: 'integer' };
+
+    const diff = diffSchemas(flagged(), next, 'x');
+
+    expect(diff.changes).toEqual([
+      { path: 'payment.card', kind: 'changed', details: ['type string → integer'], breaking: null }
+    ]);
+    expect(diff.compatible).toBeNull();
+  });
+
+  test('when the whole object is added, its children are not listed again', () => {
+    const before = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] };
+
+    const diff = diffSchemas(before, flagged(), 'x');
+
+    expect(diff.changes).toEqual([
+      { path: 'payment', kind: 'added', details: ['optional'], breaking: false }
+    ]);
+    expect(diff.compatible).toBe(true);
+  });
+
+  test('when the whole object is removed, its children are not listed again', () => {
+    const after = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] };
+
+    const diff = diffSchemas(flagged(), after, 'x');
+
+    // The compatibility check treats any removed top-level property as breaking.
+    expect(diff.changes).toEqual([
+      { path: 'payment', kind: 'removed', details: [], breaking: true }
+    ]);
+    expect(diff.compatible).toBe(false);
+  });
+});
+
 test('identical schemas have no changes', () => {
   expect(diffSchemas(base, clone(base), 'x')).toEqual({ compatible: true, changes: [] });
 });

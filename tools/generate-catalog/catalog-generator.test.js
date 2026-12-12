@@ -641,6 +641,68 @@ test('a schema keyword the table cannot follow is flagged, not dropped', () => {
   expect(html).toContain('Uses schema keywords this table does not show');
 });
 
+test('an object with properties and oneOf is flagged once and its fields are listed, with no change in an identical next version', () => {
+  const root = tempDir();
+  const output = tempDir();
+  const metadata = version => ({
+    owner: 'orders-service',
+    domain: 'orders',
+    eventName: 'OrderPaid',
+    version,
+    status: 'active',
+    consumers: []
+  });
+  const schema = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'OrderPaid',
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      payment: {
+        type: 'object',
+        description: 'Card or bank transfer.',
+        oneOf: [{ required: ['card'] }, { required: ['iban'] }],
+        properties: {
+          card: { type: 'string', description: 'Card token.' },
+          iban: { type: 'string', description: 'Bank account.' },
+          reference: { type: 'string' }
+        },
+        required: ['reference']
+      }
+    },
+    required: ['id', 'payment'],
+    additionalProperties: false
+  };
+  writeVersion(root, 'orders', 'OrderPaid', 'v1', metadata('v1'), schema);
+  writeVersion(root, 'orders', 'OrderPaid', 'v2', metadata('v2'), schema);
+  for (const version of ['v1', 'v2']) {
+    fs.writeFileSync(
+      path.join(root, 'events', 'orders', 'OrderPaid', version, 'examples', 'sample.json'),
+      '{ "id": "11111111-2222-3333-4444-555555555555", "payment": { "card": "tok", "reference": "r" } }\n'
+    );
+  }
+
+  expect(run(['--events', path.join(root, 'events'), '--output', output]).status).toBe(0);
+
+  const v1 = readPage(output, { domain: 'orders', eventName: 'OrderPaid', version: 'v1' });
+  const rows = v1.match(/<table class="fields">[\s\S]*?<\/table>/)[0].match(/<tr>[\s\S]*?<\/tr>/g).slice(1);
+  const row = path => rows.find(candidate => candidate.includes(`<code>${path}</code>`));
+
+  expect(rows).toHaveLength(5);
+  expect(row('payment')).toContain('tag required');
+  expect(row('payment')).toContain('Uses schema keywords this table does not show');
+  expect(row('payment.card')).toContain('tag optional');
+  expect(row('payment.iban')).toContain('tag optional');
+  expect(row('payment.reference')).toContain('tag required');
+  // Only the flagged object carries the note, not its children.
+  expect(v1.match(/Uses schema keywords this table does not show/g)).toHaveLength(1);
+
+  const v2 = readPage(output, { domain: 'orders', eventName: 'OrderPaid', version: 'v2' });
+  expect(v2).toContain('No field changes.');
+  expect(v2).toContain('Backward compatible with v1.');
+  expect(v2).not.toContain('class="diff"');
+});
+
 test('an unknown argument fails', () => {
   const result = run(['--nope']);
   expect(result.status).toBe(1);

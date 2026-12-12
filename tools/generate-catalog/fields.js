@@ -93,6 +93,21 @@ function usesUnsupportedKeyword(definition) {
  * @param {object[]} rows
  */
 function addRow(definition, path, required, rows) {
+  if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+    // A boolean schema (true or false) or a malformed definition: nothing to describe.
+    rows.push({
+      path,
+      type: 'any',
+      format: '',
+      required,
+      description: '',
+      constraints: [],
+      enumValues: [],
+      unsupported: true
+    });
+    return;
+  }
+
   const row = {
     path,
     type: typeLabel(definition),
@@ -105,10 +120,9 @@ function addRow(definition, path, required, rows) {
   };
   rows.push(row);
 
-  if (row.unsupported) {
-    return;
-  }
-
+  // An unsupported keyword flags the row but does not stop the walk: the properties and the
+  // items that the schema does list are still shown, and the row's note says the list may be
+  // incomplete.
   const isArray = Array.isArray(definition.type) ? definition.type.includes('array') : definition.type === 'array';
   if (isArray && definition.items && typeof definition.items === 'object') {
     row.type = `array<${typeLabel(definition.items)}>`;
