@@ -172,7 +172,14 @@ event-registry/
 
 `events/test/InvalidTestEvent` is a negative fixture. Validation skips it. The catalog skips it too.
 
-The catalog at https://seesharpdev.github.io/event-registry/ lists every version with its status, producer, and consumers, and links to the schema and examples. `npm run catalog` writes that site to `generated/catalog/`.
+The catalog at https://seesharpdev.github.io/event-registry/ is a static, three-pane reference. Every version, including deprecated, sunset and retired ones, has its own page, for example `orders/OrderCreated/v2/index.html`, so it can be linked to.
+
+- **Left:** navigation grouped by domain and event, with a version badge and status tag per version, and a search box that also matches field names, owners and consumers. Press `/` to focus it.
+- **Middle:** the description, the CloudEvents `type` and `source`, producer, consumers, lifecycle dates, and a table of the payload fields (type, required, description, constraints and enum values) read from `schema.json`.
+- **Right:** the example payload inside the CloudEvents envelope, the same attributes as message headers, the generated C# contract, a MassTransit `IConsumer<T>`, a version switcher, and the field changes from the previous version.
+- A light and dark theme toggle. No server is needed.
+
+`npm run catalog` writes the site to `generated/catalog/`. Links between pages are relative, so `generated/catalog/index.html` opens straight from disk. The code is in `tools/generate-catalog/`: `model.js` reads the registry, `fields.js` and `diff.js` build the field table and the diff, `snippets.js` builds the examples, and `render.js` writes the HTML.
 
 ## Roadmap
 
