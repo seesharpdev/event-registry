@@ -284,6 +284,167 @@ test('the headers panel shows the attributes as cloudEvents_ headers without the
   expect(headers).toContain('cloudEvents_source: /services/orders-service');
   expect(headers).not.toContain('cloudEvents_data:');
   expect(headers).not.toContain('orderId');
+
+  // The wording follows conventions/envelope.md: headers on MassTransit's own envelope.
+  const panel = html.match(/<section[^>]*id="panel-headers"[\s\S]*?<\/section>/)[0];
+  expect(panel).toContain("CloudEvents-style headers on MassTransit's own envelope");
+  expect(panel).toContain('not a CloudEvents binary-mode message');
+  expect(panel).not.toContain('message body');
+});
+
+test('the search data of each event holds its fields, owner, consumers and status in lower case', () => {
+  const output = generateReal();
+  const html = readPage(output, { domain: 'orders', eventName: 'OrderCreated', version: 'v2' });
+  const entries = [...html.matchAll(/<li class="nav-event" data-search="([^"]*)">/g)]
+    .map(match => unescapeHtml(match[1]));
+  const entry = entries.find(text => text.startsWith('orders ordercreated '));
+
+  expect(entries).toHaveLength(publishedMetadata(eventsDirectory())
+    .map(({ metadata }) => `${metadata.domain}/${metadata.eventName}`)
+    .filter((name, index, all) => all.indexOf(name) === index).length);
+  expect(entry).toBeDefined();
+  expect(entry).toBe(entry.toLowerCase());
+
+  // Top-level fields of every version, nested paths, producer, consumers and status.
+  const orderCreated = publishedMetadata(eventsDirectory())
+    .filter(({ metadata }) => metadata.eventName === 'OrderCreated');
+  for (const { metadata, versionDir } of orderCreated) {
+    const schema = loadJsonFile(path.join(versionDir, 'schema.json'));
+    for (const name of Object.keys(schema.properties)) {
+      expect(entry).toContain(name.toLowerCase());
+    }
+    expect(entry).toContain(metadata.owner);
+    expect(entry).toContain(metadata.status);
+    for (const consumer of metadata.consumers) {
+      expect(entry).toContain(consumer);
+    }
+  }
+  expect(entry).toContain('shippingaddress.country');
+  expect(entry).toContain('items[].productid');
+});
+
+test('a diff with a nested change is not reported as backward compatible', () => {
+  const root = tempDir();
+  const output = tempDir();
+  const metadata = version => ({
+    owner: 'orders-service',
+    domain: 'orders',
+    eventName: 'OrderMoved',
+    version,
+    status: 'active',
+    consumers: []
+  });
+  const schema = zipType => ({
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'OrderMoved',
+    type: 'object',
+    properties: {
+      address: {
+        type: 'object',
+        properties: { zip: { type: zipType } },
+        required: ['zip']
+      }
+    },
+    required: ['address'],
+    additionalProperties: false
+  });
+  writeVersion(root, 'orders', 'OrderMoved', 'v1', metadata('v1'), schema('string'));
+  writeVersion(root, 'orders', 'OrderMoved', 'v2', metadata('v2'), schema('integer'));
+
+  const result = run(['--events', path.join(root, 'events'), '--output', output]);
+  expect(result.status).toBe(0);
+
+  const v2 = readPage(output, { domain: 'orders', eventName: 'OrderMoved', version: 'v2' });
+  expect(v2).toContain('class="verdict-unknown"');
+  expect(v2).toContain('Compatibility with v1 is not fully known');
+  expect(v2).not.toContain('Backward compatible');
+  expect(v2).not.toContain('Breaking changes from');
+  expect(v2).toContain('<code>address.zip</code>');
+  expect(v2).not.toContain('tag compatible');
+  expect(v2).not.toContain('tag breaking');
+});
+
+test('a breaking top-level change is reported as breaking', () => {
+  const root = tempDir();
+  const output = tempDir();
+  const metadata = version => ({
+    owner: 'orders-service',
+    domain: 'orders',
+    eventName: 'OrderShrunk',
+    version,
+    status: 'active',
+    consumers: []
+  });
+  const schema = fields => ({
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'OrderShrunk',
+    type: 'object',
+    properties: Object.fromEntries(fields.map(name => [name, { type: 'string' }])),
+    required: fields,
+    additionalProperties: false
+  });
+  writeVersion(root, 'orders', 'OrderShrunk', 'v1', metadata('v1'), schema(['id', 'note']));
+  writeVersion(root, 'orders', 'OrderShrunk', 'v2', metadata('v2'), schema(['id']));
+
+  expect(run(['--events', path.join(root, 'events'), '--output', output]).status).toBe(0);
+
+  const v2 = readPage(output, { domain: 'orders', eventName: 'OrderShrunk', version: 'v2' });
+  expect(v2).toContain('class="verdict-breaking"');
+  expect(v2).toContain('Breaking changes from v1.');
+  expect(v2).not.toContain('Backward compatible');
+});
+
+describe('writePage', () => {
+  const { writePage } = require('./catalog-generator');
+
+  test('writes a nested page inside the output directory', () => {
+    const output = tempDir();
+    writePage(output, { path: 'orders/OrderCreated/v1/index.html', html: 'ok' });
+    expect(fs.readFileSync(path.join(output, 'orders', 'OrderCreated', 'v1', 'index.html'), 'utf8')).toBe('ok');
+  });
+
+  test('accepts a folder whose name only starts with two dots', () => {
+    const output = tempDir();
+    writePage(output, { path: '..notes/index.html', html: 'ok' });
+    expect(fs.existsSync(path.join(output, '..notes', 'index.html'))).toBe(true);
+  });
+
+  test.each([
+    ['a parent directory', '../escape.html'],
+    ['a parent reached through a folder', 'orders/../../escape.html'],
+    ['the output directory itself', '.'],
+    ['a deeper parent', '../../escape.html']
+  ])('refuses %s', (label, pagePath) => {
+    const parent = tempDir();
+    const output = path.join(parent, 'site');
+    fs.mkdirSync(output);
+
+    expect(() => writePage(output, { path: pagePath, html: 'x' }))
+      .toThrow(/Refusing to write a page outside the output directory/);
+    expect(fs.readdirSync(parent)).toEqual(['site']);
+    expect(fs.readdirSync(output)).toEqual([]);
+  });
+
+  test('refuses an absolute path outside the output directory', () => {
+    const parent = tempDir();
+    const output = path.join(parent, 'site');
+    fs.mkdirSync(output);
+    const outside = path.join(parent, 'elsewhere.html');
+
+    expect(() => writePage(output, { path: outside, html: 'x' }))
+      .toThrow(/Refusing to write a page outside the output directory/);
+    expect(fs.existsSync(outside)).toBe(false);
+  });
+
+  test('refuses a sibling folder that shares the output directory name as a prefix', () => {
+    const parent = tempDir();
+    const output = path.join(parent, 'site');
+    fs.mkdirSync(output);
+
+    expect(() => writePage(output, { path: '../site-other/index.html', html: 'x' }))
+      .toThrow(/Refusing to write a page outside the output directory/);
+    expect(fs.existsSync(path.join(parent, 'site-other'))).toBe(false);
+  });
 });
 
 test('the C# contract on the page is the file the generator writes', () => {

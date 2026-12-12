@@ -134,8 +134,10 @@
       return;
     }
     try {
-      var target = JSON.parse(data)[id];
-      if (target) {
+      var redirects = JSON.parse(data);
+      /* Own keys only, so #constructor or #toString does not resolve to something inherited. */
+      var target = Object.prototype.hasOwnProperty.call(redirects, id) ? redirects[id] : '';
+      if (typeof target === 'string' && target) {
         window.location.replace(target);
       }
     } catch (error) {

@@ -514,6 +514,7 @@ pre code {
 
 .verdict-ok { color: var(--ok); font-weight: 600; }
 .verdict-breaking { color: var(--bad); font-weight: 600; }
+.verdict-unknown { color: var(--warn); font-weight: 600; }
 
 /* Narrow screens: one column, examples after the docs */
 

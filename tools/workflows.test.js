@@ -97,3 +97,90 @@ test('the contract workflow runs when the envelope schema changes, because the s
   expect((text.match(/'envelope\/\*\*'/g) || []).length).toBe(2);
   expect(text).toContain('dotnet test samples/masstransit/EventRegistry.Sample.slnx');
 });
+
+/**
+ * The quoted paths under the `paths:` list of each trigger of a workflow.
+ * @param {string} text
+ * @returns {{ pull_request: string[], push: string[] }}
+ */
+function triggerPaths(text) {
+  const paths = { pull_request: [], push: [] };
+  let trigger = null;
+  for (const line of text.split(/\r?\n/)) {
+    const header = /^ {2}([a-z_]+):/.exec(line);
+    if (header) {
+      trigger = header[1];
+    } else if (/^\S/.test(line)) {
+      trigger = null;
+    }
+    const entry = /^ {6}- '([^']+)'\s*$/.exec(line);
+    if (entry && paths[trigger]) {
+      paths[trigger].push(entry[1]);
+    }
+  }
+  return paths;
+}
+
+/**
+ * The folder or file filters that would match a repo-relative file.
+ * @param {string} file
+ * @returns {string[]}
+ */
+function filtersFor(file) {
+  const parts = file.split('/');
+  const folders = parts.slice(0, -1).map((_, index) => `${parts.slice(0, index + 1).join('/')}/**`);
+  return [file, ...folders];
+}
+
+const CATALOG_PATHS = [
+  'events/**',
+  'envelope/**',
+  'tools/generate-catalog/**',
+  'tools/generate-contracts/**',
+  'tools/validate-schema-helpers.js',
+  'tools/validate-envelope.js',
+  'tools/check-compatibility.js',
+  'tools/package.json',
+  'package.json',
+  '.node-version',
+  '.github/workflows/catalog-pages.yml'
+];
+
+test('the catalog workflow runs on a pull request and on a push to main for everything the catalog reads', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'catalog-pages.yml'), 'utf8');
+  const triggers = triggerPaths(text);
+
+  expect(triggers.pull_request.slice().sort()).toEqual(CATALOG_PATHS.slice().sort());
+  expect(triggers.push.slice().sort()).toEqual(CATALOG_PATHS.slice().sort());
+});
+
+test('every module outside tools/generate-catalog that the catalog requires is in the path filters', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'catalog-pages.yml'), 'utf8');
+  const triggers = triggerPaths(text);
+  const catalogDir = path.join(repoRoot, 'tools', 'generate-catalog');
+  const sources = fs.readdirSync(catalogDir).filter(name => name.endsWith('.js') && !name.endsWith('.test.js'));
+  const required = new Set();
+
+  for (const name of sources) {
+    const source = fs.readFileSync(path.join(catalogDir, name), 'utf8');
+    for (const match of source.matchAll(/require\('(\.\.\/[^']+)'\)/g)) {
+      const resolved = path.resolve(catalogDir, match[1]);
+      const file = resolved.endsWith('.js') ? resolved : `${resolved}.js`;
+      required.add(path.relative(repoRoot, file).split(path.sep).join('/'));
+    }
+  }
+
+  expect(required.size).toBeGreaterThan(0);
+  for (const file of required) {
+    for (const trigger of ['pull_request', 'push']) {
+      const covered = filtersFor(file).some(filter => triggers[trigger].includes(filter));
+      expect({ trigger, file, covered }).toEqual({ trigger, file, covered: true });
+    }
+  }
+});
+
+test('the catalog workflow runs every catalog test, not one file', () => {
+  const text = fs.readFileSync(path.join(workflowsDir, 'catalog-pages.yml'), 'utf8');
+  expect(text).toMatch(/run: npm test -- generate-catalog\s*$/m);
+  expect(text).not.toContain('catalog-generator.test.js');
+});

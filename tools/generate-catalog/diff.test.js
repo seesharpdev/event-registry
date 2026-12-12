@@ -57,7 +57,7 @@ test('changed attributes are described', () => {
   expect(status.breaking).toBe(false);
 });
 
-test('a nested change has no verdict', () => {
+test('a nested change has no verdict, and the diff is not reported as compatible', () => {
   const before = { properties: { a: { type: 'object', properties: { b: { type: 'string' } } } } };
   const after = { properties: { a: { type: 'object', properties: { b: { type: 'integer' } } } } };
 
@@ -66,6 +66,58 @@ test('a nested change has no verdict', () => {
   expect(diff.changes).toEqual([
     { path: 'a.b', kind: 'changed', details: ['type string → integer'], breaking: null }
   ]);
+  expect(diff.compatible).toBeNull();
+});
+
+test('a new required nested field is unknown, not compatible', () => {
+  const before = {
+    properties: { a: { type: 'object', properties: { b: { type: 'string' } }, required: ['b'] } },
+    required: ['a']
+  };
+  const after = {
+    properties: {
+      a: { type: 'object', properties: { b: { type: 'string' }, c: { type: 'string' } }, required: ['b', 'c'] }
+    },
+    required: ['a']
+  };
+
+  const diff = diffSchemas(before, after, 'x');
+
+  expect(diff.changes).toEqual([
+    { path: 'a.c', kind: 'added', details: ['required'], breaking: null }
+  ]);
+  expect(diff.compatible).toBeNull();
+});
+
+test('a breaking top-level change wins over an unclassified nested one', () => {
+  const before = {
+    properties: { id: { type: 'string' }, a: { type: 'object', properties: { b: { type: 'string' } } } },
+    required: ['id']
+  };
+  const after = {
+    properties: { a: { type: 'object', properties: { b: { type: 'integer' } } } },
+    required: []
+  };
+
+  const diff = diffSchemas(before, after, 'x');
+
+  expect(diff.changes.map(change => change.breaking)).toContain(null);
+  expect(diff.compatible).toBe(false);
+});
+
+test('a nested change next to classified compatible changes is still unknown', () => {
+  const before = { properties: { a: { type: 'object', properties: { b: { type: 'string' } } } } };
+  const after = {
+    properties: {
+      a: { type: 'object', properties: { b: { type: 'integer' } } },
+      extra: { type: 'string' }
+    }
+  };
+
+  const diff = diffSchemas(before, after, 'x');
+
+  expect(diff.changes.find(change => change.path === 'extra').breaking).toBe(false);
+  expect(diff.compatible).toBeNull();
 });
 
 test('identical schemas have no changes', () => {

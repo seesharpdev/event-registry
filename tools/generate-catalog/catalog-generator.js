@@ -83,7 +83,8 @@ function blobHref(eventsDir, filePath, blobBase) {
 function writePage(outputDir, page) {
   const target = path.resolve(outputDir, page.path);
   const relative = path.relative(path.resolve(outputDir), target);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+  const outside = relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+  if (outside || relative === '') {
     throw new Error(`Refusing to write a page outside the output directory: ${page.path}`);
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -174,5 +175,6 @@ if (require.main === module) {
 module.exports = {
   collectVersions,
   writeCatalog,
+  writePage,
   main
 };

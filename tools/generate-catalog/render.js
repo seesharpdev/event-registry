@@ -200,16 +200,23 @@ function renderDiff(version) {
   }
 
   const { compatible, changes } = version.diff;
-  const summary = compatible
-    ? `Backward compatible with ${escapeHtml(version.previousVersion)}.`
-    : `Breaking changes from ${escapeHtml(version.previousVersion)}.`;
+  const previous = escapeHtml(version.previousVersion);
+  const verdicts = {
+    true: { className: 'verdict-ok', text: `Backward compatible with ${previous}.` },
+    false: { className: 'verdict-breaking', text: `Breaking changes from ${previous}.` },
+    null: {
+      className: 'verdict-unknown',
+      text: `Compatibility with ${previous} is not fully known. The compatibility check covers top-level fields only, so changes without a tag below were not classified.`
+    }
+  };
+  const verdict = verdicts[String(compatible)];
   const list = changes.length === 0
     ? '<p>No field changes.</p>'
     : `<ul class="diff">
         ${changes.map(renderDiffChange).join('\n        ')}
       </ul>`;
 
-  return `<p class="${compatible ? 'verdict-ok' : 'verdict-breaking'}">${summary}</p>
+  return `<p class="${verdict.className}">${verdict.text}</p>
       ${list}`;
 }
 
@@ -250,7 +257,7 @@ function examplePanels(version) {
     panels.push({
       id: 'headers',
       label: 'Headers',
-      html: `<p class="hint">On the wire the attributes travel as message headers, and the payload is the message body.</p>
+      html: `<p class="hint">These are CloudEvents-style headers on MassTransit's own envelope, next to the event payload. They are not a CloudEvents binary-mode message.</p>
       ${codeBlock(version.envelopeExamples[0].headers, 'headers', 'message headers')}`
     });
   }

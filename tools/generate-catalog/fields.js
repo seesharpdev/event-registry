@@ -113,11 +113,14 @@ function addRow(definition, path, required, rows) {
   if (isArray && definition.items && typeof definition.items === 'object') {
     row.type = `array<${typeLabel(definition.items)}>`;
     row.itemFormat = typeof definition.items.format === 'string' ? definition.items.format : '';
+    // Flag the row even when the items also list properties, which are still walked.
+    const itemsUnsupported = usesUnsupportedKeyword(definition.items);
+    if (itemsUnsupported) {
+      row.unsupported = true;
+    }
     if (definition.items.properties) {
       walkProperties(definition.items, `${path}[]`, rows);
-    } else if (usesUnsupportedKeyword(definition.items)) {
-      row.unsupported = true;
-    } else {
+    } else if (!itemsUnsupported) {
       row.constraints.push(...constraintsOf(definition.items).map(text => `items ${text}`));
       if (Array.isArray(definition.items.enum)) {
         row.enumValues = definition.items.enum.map(formatValue);

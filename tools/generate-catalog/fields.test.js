@@ -66,6 +66,38 @@ test('keywords the walker does not follow are marked', () => {
   expect(unsupportedRootKeywords({ allOf: [], properties: {} })).toEqual(['allOf']);
 });
 
+test('array items with properties and an unsupported keyword are flagged, and still walked', () => {
+  const rows = describeSchemaFields({
+    properties: {
+      parts: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { sku: { type: 'string' } },
+          oneOf: [{ required: ['sku'] }]
+        }
+      },
+      plain: {
+        type: 'array',
+        items: { type: 'object', properties: { sku: { type: 'string' } } }
+      }
+    }
+  });
+  const byPath = Object.fromEntries(rows.map(row => [row.path, row]));
+
+  expect(byPath.parts.unsupported).toBe(true);
+  expect(byPath['parts[].sku']).toBeDefined();
+  expect(byPath.plain.unsupported).toBe(false);
+});
+
+test('array items that use an unsupported keyword without properties are flagged', () => {
+  const [row] = describeSchemaFields({
+    properties: { tags: { type: 'array', items: { $ref: '#/$defs/tag' } } }
+  });
+
+  expect(row.unsupported).toBe(true);
+});
+
 test('a schema without properties has no rows', () => {
   expect(describeSchemaFields({ type: 'object' })).toEqual([]);
 });

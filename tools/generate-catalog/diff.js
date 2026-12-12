@@ -3,7 +3,8 @@
  *
  * The rows come from the field table, so nested fields are covered. Whether a change is
  * breaking comes from the compatibility check, which looks at top-level fields only. A nested
- * change has no verdict (breaking is null) rather than a guess.
+ * change has no verdict (breaking is null) rather than a guess, and a diff with such a change
+ * is not reported as compatible: its overall verdict is null, which means unknown.
  */
 
 const { analyzeSchemaChange } = require('../check-compatibility');
@@ -88,12 +89,27 @@ function verdictFor(path, analysis) {
 }
 
 /**
+ * Whether the new version is backward compatible: false when the check found a breaking
+ * change, null when some change was not classified (a nested field, or an edit the check does
+ * not look at), and true only when every change was classified as compatible.
+ * @param {{ breakingChanges: object[] }} analysis
+ * @param {{ breaking: boolean|null }[]} changes
+ * @returns {boolean|null}
+ */
+function overallVerdict(analysis, changes) {
+  if (analysis.breakingChanges.length > 0 || changes.some(change => change.breaking === true)) {
+    return false;
+  }
+  return changes.some(change => change.breaking === null) ? null : true;
+}
+
+/**
  * Diff of the fields of two schema versions.
  * @param {object} oldSchema
  * @param {object} newSchema
  * @param {string} schemaPath Used in compatibility messages only
  * @returns {{
- *   compatible: boolean,
+ *   compatible: boolean|null,
  *   changes: { path: string, kind: 'added'|'removed'|'changed', details: string[], breaking: boolean|null }[]
  * }}
  */
@@ -140,7 +156,7 @@ function diffSchemas(oldSchema, newSchema, schemaPath) {
     }
   }
 
-  return { compatible: analysis.breakingChanges.length === 0, changes };
+  return { compatible: overallVerdict(analysis, changes), changes };
 }
 
 module.exports = {
