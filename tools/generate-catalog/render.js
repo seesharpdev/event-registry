@@ -236,6 +236,25 @@ function renderVersionSwitcher(version, root) {
 }
 
 /**
+ * What a reader needs besides the snippet to use it. It sits outside the code block, so
+ * copying the snippet does not copy it.
+ * @param {object} version
+ * @returns {string}
+ */
+function renderConsumerNotes(version) {
+  const name = escapeHtml(version.consumerClassName);
+  return `<div class="prereq">
+        <h4>Prerequisites and registration</h4>
+        <ul>
+          <li>Reference the <code>EventContracts</code> package and <code>MassTransit</code>.</li>
+          <li>Turn on implicit usings, or add <code>using System.Threading.Tasks;</code>.</li>
+          <li>Register it in your bus setup: <code>x.AddConsumer&lt;${name}&gt;();</code> inside <code>AddMassTransit</code>.</li>
+          <li>The snippet handles this version only. <code>npm run generate-consumers</code> writes one class per event that handles every version a service consumes.</li>
+        </ul>
+      </div>`;
+}
+
+/**
  * Tab panels of the right pane.
  * @param {object} version
  * @returns {{ id: string, label: string, html: string }[]}
@@ -272,7 +291,8 @@ function examplePanels(version) {
     id: 'consumer',
     label: 'C# consumer',
     html: `<p class="hint">A MassTransit consumer for this version.</p>
-      ${codeBlock(version.consumerCode, 'csharp', 'C# consumer')}`
+      ${codeBlock(version.consumerCode, 'csharp', 'C# consumer')}
+      ${renderConsumerNotes(version)}`
   });
 
   return panels;

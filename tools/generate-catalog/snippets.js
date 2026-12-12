@@ -46,6 +46,16 @@ function contractExample(schema, domain, version) {
 }
 
 /**
+ * Class name of the consumer snippet. The consumer generator uses the same form,
+ * {EventName}Consumer, for its classes.
+ * @param {{ className: string }} contract
+ * @returns {string}
+ */
+function consumerClassName(contract) {
+  return `${contract.className}Consumer`;
+}
+
+/**
  * A minimal MassTransit consumer for the contract. Not the full generated consumer project:
  * that has logging and a TODO, which hides the part a reader looks for.
  * @param {{ namespace: string, className: string, eventType: string }} contract
@@ -57,7 +67,7 @@ function consumerExample(contract) {
 using ${namespace};
 using MassTransit;
 
-public class ${className}Consumer : IConsumer<${className}>
+public class ${consumerClassName(contract)} : IConsumer<${className}>
 {
     public Task Consume(ConsumeContext<${className}> context)
     {
@@ -75,6 +85,7 @@ public class ${className}Consumer : IConsumer<${className}>
 }
 
 module.exports = {
+  consumerClassName,
   consumerExample,
   contractExample,
   envelopeExample,

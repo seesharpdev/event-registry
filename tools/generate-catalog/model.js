@@ -16,6 +16,7 @@ const {
 const { describeSchemaFields, unsupportedRootKeywords } = require('./fields');
 const { diffSchemas } = require('./diff');
 const {
+  consumerClassName,
   consumerExample,
   contractExample,
   envelopeExample,
@@ -112,6 +113,7 @@ function collectVersions(eventsDir) {
       const contract = contractExample(schema, version.domain, version.version);
       version.contractCode = contract.code;
       version.consumerCode = consumerExample(contract.contract);
+      version.consumerClassName = consumerClassName(contract.contract);
     } catch (err) {
       throw new Error(`Cannot render C# for ${schemaPath}: ${err.message}`);
     }

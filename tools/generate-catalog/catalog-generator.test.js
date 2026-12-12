@@ -476,6 +476,28 @@ test('the consumer snippet names the contract and its namespace', () => {
   expect(consumer).toContain('orders.OrderCreated.v2');
 });
 
+test('the consumer tab says what the snippet needs and how to register it, outside the code', () => {
+  const output = generateReal();
+
+  for (const { metadata } of publishedMetadata(eventsDirectory())) {
+    const html = readPage(output, metadata);
+    const panel = html.match(/<section[^>]*id="panel-consumer"[\s\S]*?<\/section>/)[0];
+    const notes = panel.match(/<div class="prereq">[\s\S]*?<\/div>/)[0];
+
+    expect(notes).toContain('Prerequisites and registration');
+    expect(notes).toContain('EventContracts</code> package and <code>MassTransit');
+    expect(notes).toContain('implicit usings');
+    expect(notes).toContain(`<code>x.AddConsumer&lt;${metadata.eventName}Consumer&gt;();</code>`);
+    expect(notes).toContain('npm run generate-consumers');
+
+    // The notes come after the code block and are not part of it, so Copy leaves them out.
+    const code = panel.match(/<div class="code">[\s\S]*?<\/pre>\s*<\/div>/)[0];
+    expect(code).not.toContain('Prerequisites');
+    expect(panel.indexOf(code)).toBeLessThan(panel.indexOf(notes));
+    expect(panelCode(html, 'consumer')).not.toContain('AddConsumer');
+  }
+});
+
 test('a later version lists what changed from the one before it', () => {
   const output = generateReal();
   const v2 = readPage(output, { domain: 'orders', eventName: 'OrderCreated', version: 'v2' });
